@@ -166,6 +166,17 @@ def riempi(giorni=7):
             if g in presi or g.weekday() not in GIORNI_AUTOMATICI:
                 continue
             quando = datetime.datetime.combine(g, datetime.time(h, m), roma)
+            if SETTIMANA[g.weekday()] == "domande":
+                # Dre, 29/11: «se non registro niente quel giorno non esce niente, non muore nessuno; quel copy mi si puo'
+                # ripresentare la settimana dopo». Le domande di un venerdi' passato senza video tornano al venerdi' nuovo.
+                ferme = sb("GET", f"/rest/v1/linkedin_post?autore=eq.{prof['utente']}&origine=eq.auto&stato=eq.bozza"
+                                  f"&uscita_il=lt.{urllib.parse.quote(datetime.datetime.now(roma).isoformat())}"
+                                  "&select=id,versioni&order=uscita_il.desc&limit=5") or []
+                ferma = next((f for f in ferme if any((v or {}).get("framework") == "Copy video" for v in (f.get("versioni") or []))), None)
+                if ferma:
+                    sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{ferma['id']}", {"uscita_il": quando.isoformat()})
+                    print(f"domande del video senza video: riproposte per {g.isoformat()}")
+                    continue
             riga = {"autore": prof["utente"], "origine": "auto", "stato": "da_scrivere", "dettato": "", "uscita_il": quando.isoformat()}
             if SETTIMANA[g.weekday()] == "domande":
                 riga["richiesta"] = "copy_video"   # solo le domande: Dre registra, Achille monta, Dre pubblica

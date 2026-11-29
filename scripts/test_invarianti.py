@@ -47,6 +47,9 @@ if '.eq("stato", "programmato")' not in pubblica or "6 * 3600000" not in pubblic
 if 'rivedere = any(v.get("framework") == "Copy video" for v in versioni)' not in script:
     errori.append("solo le domande del video restano bozza: le storie escono da sole (Dre, 29/11: niente approvazioni)")
 
+if 'domande del video senza video: riproposte' not in script:
+    errori.append("le domande del video senza video devono tornare il venerdi' dopo (Dre, 29/11)")
+
 if errori:
     print("INVARIANTI ROTTI:\n  " + "\n  ".join(errori))
     sys.exit(1)
