@@ -11,6 +11,30 @@
 // memegen.link (open source, gratis, nessuna chiave): modello = id di memegen (drake, fine, gru, buzz...), righe = testi.
 // IN CLOUD: supabase functions deploy linkedin-disegno   (segreto: OPENAI_API_KEY)
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
+
+// Dre, 29/11: «nelle immagini in alto a destra metti sempre il logo di studiogalilei». Il badge Software & AI sta nello
+// storage (linkedin/_stile/logo.png); si mette largo il 9% dell'immagine, a un margine del 2,5%. Se qualcosa non va,
+// l'immagine esce senza logo invece di non uscire.
+async function conLogo(b64: string): Promise<string> {
+  try {
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: f } = await db.storage.from("linkedin").download("_stile/logo.png");
+    if (!f) return b64;
+    const img = await Image.decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    const logo = await Image.decode(new Uint8Array(await f.arrayBuffer()));
+    const w = Math.round(img.width * 0.09);
+    logo.resize(w, Image.RESIZE_AUTO);
+    const m = Math.round(img.width * 0.025);
+    img.composite(logo, img.width - logo.width - m, m);
+    const out = await img.encode(1);
+    let bin = "";
+    for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch (_) {
+    return b64;
+  }
+}
 
 const CHIAVE = Deno.env.get("OPENAI_API_KEY") ?? "";
 const TETTO_MESE = 4.0;   // 27/11: un post al giorno con il suo disegno (circa 1,40 $) piu' le note
@@ -56,7 +80,7 @@ async function memeDaModello(modello: string, righe: string[]): Promise<Response
   const b = new Uint8Array(await r.arrayBuffer());
   let bin = "";
   for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return Response.json({ png: btoa(bin), spesa_mese: null });
+  return Response.json({ png: await conLogo(btoa(bin)), spesa_mese: null });
 }
 
 Deno.serve(async (req) => {
@@ -98,7 +122,7 @@ Deno.serve(async (req) => {
     const d = await r.json();
     if (!r.ok) return Response.json({ errore: d.error?.message ?? `OpenAI ${r.status}` }, { status: 502 });
     await db.from("spesa_immagini").upsert({ mese, dollari: gia + COSTO, immagini: Number(riga?.immagini ?? 0) + 1 });
-    return Response.json({ png: d.data?.[0]?.b64_json, spesa_mese: +(gia + COSTO).toFixed(3) });
+    return Response.json({ png: d.data?.[0]?.b64_json ? await conLogo(d.data[0].b64_json) : null, spesa_mese: +(gia + COSTO).toFixed(3) });
   } catch (e) {
     return Response.json({ errore: String(e) }, { status: 502 });
   } finally {
