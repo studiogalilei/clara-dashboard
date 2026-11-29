@@ -48,7 +48,7 @@ const ALTRI: Record<string, { prompt: string; size: string }> = {
   },
   thumbnail: {
     size: "1536x1024",
-    prompt: "A bold, professional thumbnail for a LinkedIn news post, like a well-made YouTube or news-site thumbnail. One strong, clean central visual related to the topic (a real-looking object or place, photographic, sharp, well lit), on a clean background in deep blue #061773 or royal blue #1532A8 with white, and a small touch of warm yellow #FFC400. A short headline of 2-6 words in a huge bold geometric sans-serif (like Montserrat Black), white or yellow, with strong contrast, placed on one side so it never covers the visual. Write the headline EXACTLY as given, in Italian, with correct spelling and accents, and no other text anywhere. No real people's faces, no company logos or trademarks, no robots with faces, no glowing brains, no arrows, no emojis, no clickbait effects. Modern, editorial, trustworthy. Visual and headline: ",
+    prompt: "A bold, professional thumbnail for a LinkedIn news post, like a well-made YouTube or news-site thumbnail. One strong, clean central visual related to the topic (a real-looking object or place, photographic, sharp, well lit), on a clean background in deep blue #061773 or royal blue #1532A8 with white, and a small touch of warm yellow #FFC400. A short headline of 2-6 words in a huge bold geometric sans-serif (like Montserrat Black), white or yellow, with strong contrast, placed on the left side so it never covers the visual. Keep the top right corner free of text (a logo goes there). Write the headline EXACTLY as given, in Italian, with correct spelling and accents, and no other text anywhere. No real people's faces, no company logos or trademarks, no robots with faces, no glowing brains, no arrows, no emojis, no clickbait effects. Modern, editorial, trustworthy. Visual and headline: ",
   },
   meme: {
     size: "1024x1024",
@@ -62,7 +62,7 @@ const ALTRI: Record<string, { prompt: string; size: string }> = {
 const STILE =
   "Draw a NEW scene in exactly the same drawing style as the reference image: same naive felt-pen doodle, same line weight, round heads with dot eyes, scribbled black hair, dot-pattern clothes, same amount of white space. Do not copy the reference scene or its people. " +
   "Very simple hand-drawn doodle illustration, black ink on plain white background. Few confident lines with a medium-thick felt pen, slightly wobbly like a quick human sketch. Simple cartoon people with big heads, dot eyes and minimal features. Almost no background: only the 2-4 objects the scene needs, floating on white. Very little detail, no hatching on walls or floors, at most a small patch of dot shading on one or two clothes. " +
-  "One flat accent of royal blue #1532A8 and at most one tiny flat accent of warm yellow #FFC400, the rest black and white. Nobody wears a cap or a hat. No text, no letters, no logos, no 3D, no gradients, no realism, no engraving style. Lots of empty white space. Scene: ";
+  "One flat accent of royal blue #1532A8 and at most one tiny flat accent of warm yellow #FFC400, the rest black and white. Nobody wears a cap or a hat. No text, no letters, no logos, no 3D, no gradients, no realism, no engraving style. Lots of empty white space. Keep the top right corner empty (a logo goes there). Scene: ";
 
 // memegen vuole i testi nell'indirizzo: spazi -> _, e alcuni segni con il loro codice
 function perMemegen(t: string): string {
