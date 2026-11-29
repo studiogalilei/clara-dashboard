@@ -25,6 +25,9 @@ risposto» prepara il PDF «Gestionale Operativo AI - <azienda>» (modello e reg
   python3 scripts/linkedin_desk.py senza-immagine            # i post automatici gia' scritti senza immagine
   python3 scripts/linkedin_desk.py immagine <id> <file.png>  # attacca l'immagine al post (esce con il post)
   python3 scripts/linkedin_desk.py nota-salva <id> <file.pdf> # carica il PDF e segna la nota «pronta»
+  python3 scripts/linkedin_desk.py documenti [N]              # le persone in campagna Expandi senza documento (le segna in_corso)
+  python3 scripts/linkedin_desk.py documento-salva <id> <pdf> # carica in linkedin/documenti/<slug>.pdf e segna «pronto»
+  python3 scripts/linkedin_desk.py documento-errore <id> "<perche'>"
   python3 scripts/linkedin_desk.py nota-errore <id> "perche'" # segna che non e' riuscita (la persona puo' riprovare)
 
 Dal 27/11 (v123) ogni persona ha un post al giorno: quelli «auto» li prepara il sistema (senza dettato: tema scelto
@@ -34,6 +37,7 @@ I testi dei post non vanno mai nel repository (e' pubblico): stanno solo nel dat
 """
 import datetime
 import json
+import os
 import time
 import sys
 import urllib.parse
@@ -293,6 +297,41 @@ def nota_errore(id_, perche):
     print("segnata come non riuscita")
 
 
+
+# I DOCUMENTI DEL FUNNEL EXPANDI (29/11/2026). Dre: «non appena inviamo, parte gia' la preparazione dell'analisi,
+# cosi' e' pronta, visibile e scaricabile dal Desk, e dopo va inviata senza che io debba fare niente».
+# Ogni persona in campagna (tabella linkedin_lead) ha il suo «Gestionale Operativo AI - <azienda>.pdf»: il terzo
+# messaggio lo apre da studiogalilei.com/d/<slug>. Prima chi ha accettato, poi i voti piu' alti.
+def documenti(quante=3):
+    vecchie = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)).isoformat()
+    campi = "id,profilo,nome,cognome,titolo,azienda,citta,settore,dati_azienda,slug,stato,voto"
+    righe = sb("GET", "/rest/v1/linkedin_lead?documento=is.null&doc_stato=is.null&stato=in.(accettato,risposto,in_campagna)"
+                      f"&slug=not.is.null&select={campi}&order=accettato_il.desc.nullslast,voto.desc&limit={int(quante)}") or []
+    righe += sb("GET", f"/rest/v1/linkedin_lead?documento=is.null&doc_stato=eq.in_corso&doc_iniziato_il=lt.{urllib.parse.quote(vecchie)}"
+                       f"&select={campi}&limit=2") or []
+    ora = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    for r in righe:
+        sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{r['id']}", {"doc_stato": "in_corso", "doc_iniziato_il": ora})
+    print(json.dumps(righe, ensure_ascii=False, indent=1))
+
+
+def documento_salva(id_, file_):
+    r = sb("GET", f"/rest/v1/linkedin_lead?id=eq.{id_}&select=slug") or []
+    if not r or not r[0].get("slug"):
+        sys.exit("persona non trovata o senza slug")
+    percorso = f"documenti/{r[0]['slug']}.pdf"
+    req = urllib.request.Request(f"{URL.rstrip('/')}/storage/v1/object/linkedin/{percorso}", method="POST",
+                                 data=open(file_, "rb").read(),
+                                 headers={"Authorization": "Bearer " + CHIAVE, "Content-Type": "application/pdf", "x-upsert": "true"})
+    urllib.request.urlopen(req, timeout=180).read()
+    nome = os.path.basename(file_)
+    sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{id_}", {"documento": percorso, "documento_nome": nome, "doc_stato": "pronto", "doc_errore": None})
+    print(f"documento pronto: {percorso}")
+
+
+def documento_errore(id_, perche):
+    sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{id_}", {"doc_stato": "errore", "doc_errore": perche[:200]})
+
 def aggiungi(utente, file_):
     righe = json.load(open(file_, encoding="utf-8"))
     messe = 0
@@ -327,4 +366,7 @@ if __name__ == "__main__":
      "senza-immagine": lambda: senza_immagine(),
      "immagine": lambda: immagine(a[1], a[2]),
      "nota-salva": lambda: nota_salva(a[1], a[2]),
+     "documenti": lambda: documenti(*(a[1:2] or [3])),
+     "documento-salva": lambda: documento_salva(a[1], a[2]),
+     "documento-errore": lambda: documento_errore(a[1], a[2]),
      "nota-errore": lambda: nota_errore(a[1], a[2])}[a[0]]()

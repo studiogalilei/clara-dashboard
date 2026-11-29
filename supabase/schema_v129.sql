@@ -33,3 +33,9 @@ alter table linkedin_lead enable row level security;
 drop policy if exists linkedin_lead_leggi on linkedin_lead;
 create policy linkedin_lead_leggi on linkedin_lead for select to authenticated using (true);
 alter table linkedin_lead add column if not exists dati_azienda jsonb;  -- sito, settori, dipendenti dall'export di Expandi
+-- i documenti per chi e' in campagna: si preparano da soli, il Desk li mostra e li scarica
+alter table linkedin_lead add column if not exists doc_stato text;          -- in_corso, pronto, errore
+alter table linkedin_lead add column if not exists doc_iniziato_il timestamptz;
+alter table linkedin_lead add column if not exists doc_errore text;
+alter table linkedin_lead add column if not exists documento_nome text;
+alter table linkedin_lead add column if not exists aperture int not null default 0;
