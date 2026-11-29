@@ -365,6 +365,59 @@ def lead_giudica(id_, esito, voto, motivo, azienda=""):
     if d.get("errore"):
         sys.exit(1)
 
+
+# IL GUARDIANO (29/11/2026, per due settimane). Dre: «non deve fare cose, deve solo guardare che non si rompa niente,
+# cosi' se si rompe qualcosa non me ne devo accorgere io». Questo comando raccoglie lo stato in un JSON: la routine del
+# guardiano lo legge, decide se c'e' una tappa nuova o un guasto, e avvisa Dre. Non cambia niente.
+def guardiano():
+    ora = datetime.datetime.now(datetime.timezone.utc)
+    q = lambda t: urllib.parse.quote(t.isoformat())
+    def conta(filtro):
+        req = urllib.request.Request(f"{URL.rstrip('/')}/rest/v1/linkedin_lead?{filtro}&select=id",
+                                     headers={"apikey": CHIAVE, "Authorization": "Bearer " + CHIAVE, "Prefer": "count=exact", "Range": "0-0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return int((r.headers.get("Content-Range") or "*/0").split("/")[-1] or 0)
+    def http(url):
+        try:
+            req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0 guardiano"})
+            class NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *a, **k): return None
+            try:
+                with urllib.request.build_opener(NoRedirect).open(req, timeout=30) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        except Exception as e:
+            return str(e)[:80]
+    post = sb("GET", "/rest/v1/linkedin_post?origine=eq.auto&select=id,uscita_il,stato,errore,pubblicato_il,foto,versioni"
+                     f"&uscita_il=gte.{q(ora - datetime.timedelta(days=2))}&uscita_il=lte.{q(ora + datetime.timedelta(days=2))}&order=uscita_il") or []
+    stato = {
+        "adesso": ora.isoformat(),
+        "post": [{"uscita_il": r["uscita_il"], "stato": r["stato"], "errore": r.get("errore"), "pubblicato_il": r.get("pubblicato_il"),
+                  "immagine": bool(r.get("foto")), "tipo": ((r.get("versioni") or [{}])[0] or {}).get("framework")} for r in post],
+        "post_in_ritardo": [r["uscita_il"] for r in post if r["stato"] == "programmato" and r["uscita_il"] < (ora - datetime.timedelta(minutes=45)).isoformat()],
+        "primo_post_auto_pubblicato": (sb("GET", "/rest/v1/linkedin_post?origine=eq.auto&stato=eq.pubblicato&pubblicato_il=gte.2026-11-30&select=pubblicato_il,linkedin_urn&order=pubblicato_il&limit=1") or [None])[0],
+        "lead": {s: conta(f"stato=eq.{s}") for s in ("nuovo", "in_campagna", "accettato", "risposto", "scartato", "errore")},
+        "lead_nuovi_da_piu_di_3_ore": conta(f"stato=eq.nuovo&creato_il=lt.{q(ora - datetime.timedelta(hours=3))}"),
+        "dalle_liste_automatiche": sb("GET", "/rest/v1/linkedin_lead?fonte=eq.lista%20automatica&select=nome,cognome,titolo,azienda,stato,voto,motivo,contatto_expandi,creato_il&order=creato_il.desc&limit=40") or [],
+        "documenti": {"pronti": conta("doc_stato=eq.pronto"), "in_corso": conta("doc_stato=eq.in_corso"), "errore": conta("doc_stato=eq.errore"),
+                      "fermi_da_piu_di_3_ore": conta(f"doc_stato=eq.in_corso&doc_iniziato_il=lt.{q(ora - datetime.timedelta(hours=3))}"),
+                      "mancanti_in_campagna": conta("stato=in.(in_campagna,accettato)&documento=is.null")},
+        "documenti_aperti": sb("GET", "/rest/v1/linkedin_lead?documento_aperto_il=not.is.null&select=azienda,documento_aperto_il,aperture&order=documento_aperto_il&limit=10") or [],
+        "risposte": sb("GET", "/rest/v1/linkedin_lead?stato=eq.risposto&select=nome,azienda,risposto_il&order=risposto_il.desc&limit=10") or [],
+        "eventi_expandi_ultimi_2_giorni": {},
+        "siti": {"desk": http("https://www.studiogalilei.com/desk"), "link_documento": http("https://www.studiogalilei.com/d/prova-guardiano")},
+        "gia_annunciati": [r["chiave"] for r in (sb("GET", "/rest/v1/guardiano?select=chiave") or [])],
+    }
+    for e in sb("GET", f"/rest/v1/expandi_eventi?ricevuto_il=gte.{q(ora - datetime.timedelta(days=2))}&select=tipo&limit=2000") or []:
+        stato["eventi_expandi_ultimi_2_giorni"][e["tipo"]] = stato["eventi_expandi_ultimi_2_giorni"].get(e["tipo"], 0) + 1
+    print(json.dumps(stato, ensure_ascii=False, indent=1, default=str))
+
+
+def guardiano_segna(chiave, nota=""):
+    sb("POST", "/rest/v1/guardiano", {"chiave": chiave, "nota": nota[:300]})
+    print(f"segnato: {chiave}")
+
 def aggiungi(utente, file_):
     righe = json.load(open(file_, encoding="utf-8"))
     messe = 0
@@ -401,6 +454,8 @@ if __name__ == "__main__":
      "nota-salva": lambda: nota_salva(a[1], a[2]),
      "documenti": lambda: documenti(*(a[1:2] or [3])),
      "lead-nuovi": lambda: lead_nuovi(*(a[1:2] or [40])),
+     "guardiano": lambda: guardiano(),
+     "guardiano-segna": lambda: guardiano_segna(a[1], a[2] if len(a) > 2 else ""),
      "lead-giudica": lambda: lead_giudica(a[1], a[2], a[3], a[4], a[5] if len(a) > 5 else ""),
      "documento-salva": lambda: documento_salva(a[1], a[2]),
      "documento-errore": lambda: documento_errore(a[1], a[2]),
