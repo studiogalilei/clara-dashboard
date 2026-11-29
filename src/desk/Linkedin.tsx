@@ -159,7 +159,7 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
       </label>
       {anteprima && (
         <div className="relative mt-1 inline-block">
-          <img src={anteprima} alt="La foto del post" className="h-24 w-24 rounded-xl object-cover" />
+          <img src={anteprima} alt="La foto del post" className="h-24 w-24 rounded-xl bg-slate-100 object-contain" />
           <button type="button" onClick={() => setFoto(null)} aria-label="Togli la foto" className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-inchiostro text-white"><Icona nome="chiudi" className="h-4 w-4" /></button>
         </div>
       )}
@@ -221,7 +221,7 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
           <Bottone tipo="primo" className="mt-2" onClick={() => { window.clearTimeout(salva.current); void salvaTesto(p.id, p.scelta ?? 0, testo).then(() => approva(p.id)).then(() => { avvisa('Approvato: esce da solo all’ora del calendario.'); rifai(); chiudi() }).catch((e) => avvisa(e instanceof Error ? e.message : 'Non ho approvato.')) }}>Approva</Bottone>
         </div>
       )}
-      {p.foto && <FotoPost percorso={p.foto} className="mb-3 max-h-64 w-full rounded-xl object-cover" />}
+      {p.foto && <FotoPost percorso={p.foto} className="mb-3 aspect-[3/2] w-full rounded-xl bg-white object-contain" />}
       <textarea ref={area} value={testo} onChange={(e) => cambia(e.target.value)} rows={4} aria-label="Testo del post"
                 className="w-full resize-none overflow-hidden rounded-xl border border-bordo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro focus:border-blu-scuro focus:outline-none" />
       {!video && <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -257,7 +257,7 @@ function Giorno({ giorno, p, apri }: { giorno: Date; p: Post | undefined; apri: 
             : !pronto ? <span className="m-auto flex items-center gap-2 text-[15px] text-tenue"><span className="h-2 w-2 animate-pulse rounded-full bg-blu-scuro motion-reduce:animate-none" /> Lo sto scrivendo</span>
               : (
                 <>
-                  {p.foto && <FotoPost percorso={p.foto} className="h-40 w-full shrink-0 object-cover" />}
+                  {p.foto && <FotoPost percorso={p.foto} className="aspect-[3/2] w-full shrink-0 bg-white object-contain" />}
                   <span className={`block flex-1 overflow-hidden whitespace-pre-line px-4 pt-3 text-[15px] font-normal leading-relaxed text-inchiostro/90 ${p.foto ? 'line-clamp-[9]' : 'line-clamp-[15]'}`}>{testo}</span>
                   <span className="flex items-center justify-between px-4 py-3 text-[14px] font-semibold text-blu-scuro">
                     Leggi e modifica
