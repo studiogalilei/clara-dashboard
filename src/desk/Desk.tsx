@@ -1,5 +1,5 @@
 // IL LINKEDIN DESK (27/11/2026). Dre: «eliminiamo tutto cio' che riguarda l'outbound, il desk diventa prettamente
-// per LinkedIn». Due zone: Post (il compositore e il calendario) e Persone (le aziende del giorno a cui mandare la
+// per LinkedIn». Due zone: Post (il compositore e il calendario) e Persone (il funnel LinkedIn con Expandi: chi risponde, i documenti; prima: le aziende del giorno a cui mandare la
 // richiesta). Chiunque del team entra con il suo account e vede solo le sue cose (le regole stanno nel database).
 // Indirizzi: #/d/post, #/d/persone (e #/d/linkedin, il vecchio indirizzo dei post).
 import { useEffect, useState } from 'react'

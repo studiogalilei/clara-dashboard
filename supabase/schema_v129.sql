@@ -39,3 +39,4 @@ alter table linkedin_lead add column if not exists doc_iniziato_il timestamptz;
 alter table linkedin_lead add column if not exists doc_errore text;
 alter table linkedin_lead add column if not exists documento_nome text;
 alter table linkedin_lead add column if not exists aperture int not null default 0;
+drop policy if exists "linkedin documenti: chi e' dentro legge" on storage.objects; create policy "linkedin documenti: chi e' dentro legge" on storage.objects for select to authenticated using (bucket_id = 'linkedin' and (storage.foldername(name))[1] = 'documenti');
