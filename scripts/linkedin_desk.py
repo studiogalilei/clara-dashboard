@@ -34,6 +34,7 @@ I testi dei post non vanno mai nel repository (e' pubblico): stanno solo nel dat
 """
 import datetime
 import json
+import time
 import sys
 import urllib.parse
 import urllib.error
@@ -101,15 +102,24 @@ def senza_immagine():
 
 def immagine(id_, file_):
     """Carica l'immagine nello storage della persona e la attacca al post (esce con il post)."""
-    r = sb("GET", f"/rest/v1/linkedin_post?id=eq.{id_}&select=autore") or []
+    r = sb("GET", f"/rest/v1/linkedin_post?id=eq.{id_}&select=autore,foto") or []
     if not r:
         sys.exit("post non trovato")
-    percorso = f"{r[0]['autore']}/auto/{id_}.png"
+    # nome nuovo a ogni immagine: con lo stesso nome la CDN di Supabase mostra la vecchia per un'ora
+    percorso = f"{r[0]['autore']}/auto/{id_}-{int(time.time())}.png"
+    vecchia = r[0].get("foto")
     req = urllib.request.Request(f"{URL.rstrip('/')}/storage/v1/object/linkedin/{percorso}", method="POST",
                                  data=open(file_, "rb").read(),
                                  headers={"Authorization": "Bearer " + CHIAVE, "Content-Type": "image/png", "x-upsert": "true"})
-    urllib.request.urlopen(req, timeout=60).read()
+    urllib.request.urlopen(req, timeout=180).read()
     sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{id_}", {"foto": percorso})
+    if vecchia and vecchia != percorso:
+        try:
+            urllib.request.urlopen(urllib.request.Request(
+                f"{URL.rstrip('/')}/storage/v1/object/linkedin/{vecchia}", method="DELETE",
+                headers={"Authorization": "Bearer " + CHIAVE}), timeout=30).read()
+        except Exception:
+            pass
     print(f"immagine attaccata: {percorso}")
 
 
@@ -273,7 +283,7 @@ def nota_salva(id_, file_):
     req = urllib.request.Request(f"{URL.rstrip('/')}/storage/v1/object/linkedin/{percorso}", method="POST",
                                  data=open(file_, "rb").read(),
                                  headers={"Authorization": "Bearer " + CHIAVE, "Content-Type": "application/pdf", "x-upsert": "true"})
-    urllib.request.urlopen(req, timeout=60).read()
+    urllib.request.urlopen(req, timeout=180).read()
     sb("PATCH", f"/rest/v1/linkedin_persone?id=eq.{id_}", {"nota_stato": "pronta", "nota_file": percorso, "nota_errore": None})
     print(f"nota pronta: {percorso}")
 
