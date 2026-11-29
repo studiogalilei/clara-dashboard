@@ -16,17 +16,52 @@ import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 // Dre, 29/11: «nelle immagini in alto a destra metti sempre il logo di studiogalilei». Il badge Software & AI sta nello
 // storage (linkedin/_stile/logo.png); si mette largo il 9% dell'immagine, a un margine del 2,5%. Se qualcosa non va,
 // l'immagine esce senza logo invece di non uscire.
-async function conLogo(b64: string): Promise<string> {
+// Quanto e' «piena» una zona: contrasto tra pixel vicini (scritte e dettagli danno valori alti, fondi lisci bassi)
+function pienezza(img: Image, x0: number, y0: number, w: number, h: number): number {
+  let somma = 0, n = 0;
+  const lum = (x: number, y: number) => { const [r, g, b] = Image.colorToRGBA(img.getPixelAt(x + 1, y + 1)); return 0.3 * r + 0.59 * g + 0.11 * b; };
+  for (let y = y0; y < y0 + h - 3; y += 3) for (let x = x0; x < x0 + w - 3; x += 3) {
+    somma += Math.abs(lum(x, y) - lum(x + 3, y)) + Math.abs(lum(x, y) - lum(x, y + 3)); n++;
+  }
+  return n ? somma / n : 0;
+}
+
+// Dre, 29/11: il logo va in alto a destra, ma se li' c'e' una scritta o roba piena si sposta nell'angolo piu' libero
+// («il logo pero' e' brutto cosi' sulla scritta, riallineiamo meglio quando serve»).
+async function conLogo(b64: string, fascia = false): Promise<string> {
   try {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: f } = await db.storage.from("linkedin").download("_stile/logo.png");
     if (!f) return b64;
     const img = await Image.decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
     const logo = await Image.decode(new Uint8Array(await f.arrayBuffer()));
-    const w = Math.round(img.width * 0.09);
-    logo.resize(w, Image.RESIZE_AUTO);
+    if (fascia) {
+      // i meme hanno scritte ovunque: il logo va in una fascia bianca sotto l'immagine, a destra, e non copre niente
+      const h = Math.round(img.width * 0.1);
+      const tela = new Image(img.width, img.height + h).fill(0xffffffff);
+      tela.composite(img, 0, 0);
+      logo.resize(Image.RESIZE_AUTO, Math.round(h * 0.78));
+      tela.composite(logo, img.width - logo.width - Math.round(h * 0.25), img.height + Math.round((h - logo.height) / 2));
+      const fuori = await tela.encode(1);
+      let b = "";
+      for (let i = 0; i < fuori.length; i += 0x8000) b += String.fromCharCode(...fuori.subarray(i, i + 0x8000));
+      return btoa(b);
+    }
+    logo.resize(Math.round(img.width * 0.09), Image.RESIZE_AUTO);
     const m = Math.round(img.width * 0.025);
-    img.composite(logo, img.width - logo.width - m, m);
+    const W = img.width, H = img.height, lw = logo.width, lh = logo.height;
+    const angoli: [number, number, number][] = [
+      [W - lw - m, m, 1.0],          // alto a destra, il posto di sempre
+      [m, m, 1.25],                  // alto a sinistra
+      [W - lw - m, H - lh - m, 1.25],// basso a destra
+      [m, H - lh - m, 1.4],          // basso a sinistra
+    ];
+    let meglio = angoli[0], punti = Infinity;
+    for (const a of angoli) {
+      const p = pienezza(img, a[0], a[1], lw, lh) * a[2];
+      if (p < punti) { punti = p; meglio = a; }
+    }
+    img.composite(logo, meglio[0], meglio[1]);
     const out = await img.encode(1);
     let bin = "";
     for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
@@ -80,7 +115,7 @@ async function memeDaModello(modello: string, righe: string[]): Promise<Response
   const b = new Uint8Array(await r.arrayBuffer());
   let bin = "";
   for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return Response.json({ png: await conLogo(btoa(bin)), spesa_mese: null });
+  return Response.json({ png: await conLogo(btoa(bin), true), spesa_mese: null });
 }
 
 Deno.serve(async (req) => {
