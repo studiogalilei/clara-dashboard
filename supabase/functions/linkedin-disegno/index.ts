@@ -13,9 +13,9 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 
-// Dre, 29/11: «nelle immagini in alto a destra metti sempre il logo di studiogalilei». Il badge Software & AI sta nello
-// storage (linkedin/_stile/logo.png); si mette largo il 9% dell'immagine, a un margine del 2,5%. Se qualcosa non va,
-// l'immagine esce senza logo invece di non uscire.
+// Dre, 29/11: su ogni immagine il marchio di Studio Galilei (l'albero a sinistra, «Studiogalilei.com» e sotto
+// «Software & AI», allineati), bianco sui fondi scuri e blu su quelli chiari, per portare traffico al sito. Stanno nello
+// storage (linkedin/_stile/marchio-bianco.png e marchio-blu.png). Se qualcosa non va, l'immagine esce senza marchio.
 // Quanto e' «piena» una zona: contrasto tra pixel vicini (scritte e dettagli danno valori alti, fondi lisci bassi)
 function pienezza(img: Image, x0: number, y0: number, w: number, h: number): number {
   let somma = 0, n = 0;
@@ -26,42 +26,51 @@ function pienezza(img: Image, x0: number, y0: number, w: number, h: number): num
   return n ? somma / n : 0;
 }
 
-// Dre, 29/11: il logo va in alto a destra, ma se li' c'e' una scritta o roba piena si sposta nell'angolo piu' libero
-// («il logo pero' e' brutto cosi' sulla scritta, riallineiamo meglio quando serve»).
-async function conLogo(b64: string, fascia = false): Promise<string> {
+function luce(img: Image, x0: number, y0: number, w: number, h: number): number {
+  let somma = 0, n = 0;
+  for (let y = y0; y < y0 + h; y += 4) for (let x = x0; x < x0 + w; x += 4) {
+    const [r, g, b] = Image.colorToRGBA(img.getPixelAt(x + 1, y + 1)); somma += 0.3 * r + 0.59 * g + 0.11 * b; n++;
+  }
+  return n ? somma / n : 255;
+}
+
+// Il marchio va in alto a destra; se li' c'e' una scritta o roba piena, nell'angolo piu' libero («il logo pero' e'
+// brutto cosi' sulla scritta»). Sui meme va in basso a sinistra, su una base blu sopra la scritta memegen.link.
+async function conLogo(b64: string, meme = false): Promise<string> {
   try {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: f } = await db.storage.from("linkedin").download("_stile/logo.png");
-    if (!f) return b64;
-    const img = await Image.decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
-    const logo = await Image.decode(new Uint8Array(await f.arrayBuffer()));
-    if (fascia) {
-      // i meme hanno scritte ovunque: il logo va in una fascia bianca sotto l'immagine, a destra, e non copre niente
-      const h = Math.round(img.width * 0.1);
-      const tela = new Image(img.width, img.height + h).fill(0xffffffff);
-      tela.composite(img, 0, 0);
-      logo.resize(Image.RESIZE_AUTO, Math.round(h * 0.78));
-      tela.composite(logo, img.width - logo.width - Math.round(h * 0.25), img.height + Math.round((h - logo.height) / 2));
-      const fuori = await tela.encode(1);
-      let b = "";
-      for (let i = 0; i < fuori.length; i += 0x8000) b += String.fromCharCode(...fuori.subarray(i, i + 0x8000));
-      return btoa(b);
+    const [bi, bl] = await Promise.all([
+      db.storage.from("linkedin").download("_stile/marchio-bianco.png"),
+      db.storage.from("linkedin").download("_stile/marchio-blu.png"),
+    ]);
+    if (!bi.data || !bl.data) return b64;
+    let img = await Image.decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    const bianco = await Image.decode(new Uint8Array(await bi.data.arrayBuffer()));
+    const blu = await Image.decode(new Uint8Array(await bl.data.arrayBuffer()));
+    if (meme) {
+      // sui meme il marchio bianco va su una base blu, sopra la scritta memegen.link in basso a sinistra, e la copre
+      // (Dre: «mettici sopra il nostro semplicemente»)
+      bianco.resize(Image.RESIZE_AUTO, Math.max(24, Math.round(img.width * 0.032)));
+      const pad = Math.round(bianco.height * 0.28);
+      const base = new Image(bianco.width + pad * 2, bianco.height + pad * 2).fill(0x061773ff);
+      base.composite(bianco, pad, pad);
+      img.composite(base, 0, img.height - base.height);
+      const o = await img.encode(1);
+      let bb = "";
+      for (let i = 0; i < o.length; i += 0x8000) bb += String.fromCharCode(...o.subarray(i, i + 0x8000));
+      return btoa(bb);
     }
-    logo.resize(Math.round(img.width * 0.09), Image.RESIZE_AUTO);
-    const m = Math.round(img.width * 0.025);
-    const W = img.width, H = img.height, lw = logo.width, lh = logo.height;
-    const angoli: [number, number, number][] = [
-      [W - lw - m, m, 1.0],          // alto a destra, il posto di sempre
-      [m, m, 1.25],                  // alto a sinistra
-      [W - lw - m, H - lh - m, 1.25],// basso a destra
-      [m, H - lh - m, 1.4],          // basso a sinistra
-    ];
-    let meglio = angoli[0], punti = Infinity;
-    for (const a of angoli) {
-      const p = pienezza(img, a[0], a[1], lw, lh) * a[2];
-      if (p < punti) { punti = p; meglio = a; }
+    const lw = Math.round(img.width * 0.22);
+    bianco.resize(lw, Image.RESIZE_AUTO); blu.resize(lw, Image.RESIZE_AUTO);
+    const lh = bianco.height, m = Math.round(img.width * 0.025), W = img.width, H = img.height;
+    let posto: [number, number] = [m, H - lh - m];
+    if (!meme) {
+      const angoli: [number, number, number][] = [[W - lw - m, m, 1.0], [m, m, 1.25], [W - lw - m, H - lh - m, 1.25], [m, H - lh - m, 1.4]];
+      let punti = Infinity;
+      for (const a of angoli) { const p = pienezza(img, a[0], a[1], lw, lh) * a[2]; if (p < punti) { punti = p; posto = [a[0], a[1]]; } }
     }
-    img.composite(logo, meglio[0], meglio[1]);
+    const marchio = luce(img, posto[0], posto[1], lw, lh) < 140 ? bianco : blu;
+    img.composite(marchio, posto[0], posto[1]);
     const out = await img.encode(1);
     let bin = "";
     for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
@@ -97,7 +106,7 @@ const ALTRI: Record<string, { prompt: string; size: string }> = {
 const STILE =
   "Draw a NEW scene in exactly the same drawing style as the reference image: same naive felt-pen doodle, same line weight, round heads with dot eyes, scribbled black hair, dot-pattern clothes, same amount of white space. Do not copy the reference scene or its people. " +
   "Very simple hand-drawn doodle illustration, black ink on plain white background. Few confident lines with a medium-thick felt pen, slightly wobbly like a quick human sketch. Simple cartoon people with big heads, dot eyes and minimal features. Almost no background: only the 2-4 objects the scene needs, floating on white. Very little detail, no hatching on walls or floors, at most a small patch of dot shading on one or two clothes. " +
-  "One flat accent of royal blue #1532A8 and at most one tiny flat accent of warm yellow #FFC400, the rest black and white. Nobody wears a cap or a hat. No text, no letters, no logos, no 3D, no gradients, no realism, no engraving style. Lots of empty white space. Keep the top right corner empty (a logo goes there). Scene: ";
+  "One flat accent of royal blue #1532A8 and at most one tiny flat accent of warm yellow #FFC400, the rest black and white. Nobody wears a cap or a hat. No text, no letters, no logos, no 3D, no gradients, no realism, no engraving style. Lots of empty white space. Keep the top right corner empty (a wide logo goes there). Scene: ";
 
 // memegen vuole i testi nell'indirizzo: spazi -> _, e alcuni segni con il loro codice
 function perMemegen(t: string): string {
