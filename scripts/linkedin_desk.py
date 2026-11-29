@@ -85,10 +85,10 @@ def salva(id_, file_):
         "servono versioni con framework e testo"
     r = sb("GET", f"/rest/v1/linkedin_post?id=eq.{id_}&select=uscita_il")
     # un post con il suo giorno e' programmato: esce da solo, la persona puo' cambiarlo fino all'ora.
-    # 27/11, Dre: le esperienze le scrive il sistema «fittizie ma realistiche, poi ci penso io a modificare»: un post con
-    # una versione segnata "da_rivedere" resta bozza nel suo giorno ed esce solo quando la persona lo approva.
-    # i copioni video non escono mai da soli: il video lo registra e lo carica la persona (Dre, 27/11)
-    rivedere = any(v.get("da_rivedere") or v.get("framework") == "Copy video" for v in versioni)
+    # 29/11, Dre: «voglio che sia automatico, non che devo approvare io: le vedo comunque nel Desk e se qualcosa non mi
+    # va lo modifico, lo elimino o lo faccio rifare». Anche le storie scritte dal sistema escono da sole.
+    # Restano ferme solo le domande del video: il video lo registra la persona (Dre, 27/11).
+    rivedere = any(v.get("framework") == "Copy video" for v in versioni)
     stato = "programmato" if r and r[0].get("uscita_il") and not rivedere else "bozza"
     sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{id_}",
        {"versioni": versioni, "stato": stato, "richiesta": None, "scelta": 0, "testo": None, "errore": None})
@@ -143,7 +143,7 @@ def usati():
 
 # Dre, 29/11: «1 giorno esperienze, 1 giorno attualita', poi ancora esperienze e poi attualita', e il video il venerdi'
 # come format del venerdi'; cosi' posto tutti i giorni». Lunedi' e mercoledi' una storia dal lavoro col disegno di Dre
-# (resta bozza finche' Dre non la approva), martedi' e giovedi' l'attualita' con la thumbnail (esce da sola), venerdi'
+# (esce da sola, Dre la cambia nel Desk se vuole), martedi' e giovedi' l'attualita' con la thumbnail (esce da sola), venerdi'
 # le domande del video (restano bozza: Dre registra, Achille monta, Dre pubblica). Fine settimana niente.
 SETTIMANA = {0: "storia", 1: "attualita", 2: "storia", 3: "attualita", 4: "domande"}
 GIORNI_AUTOMATICI = set(SETTIMANA)

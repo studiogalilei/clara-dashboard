@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Bottone, Errore, Icona } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import {
-  approva, cambiaFotoPost, cambiaOra, caricaFoto, collegaLinkedin, leggiCollegamento, leggiPost, leggiProfilo, leggiUno, nuovoPost, programma, salvaProfilo, salvaTesto,
+  cambiaFotoPost, cambiaOra, caricaFoto, collegaLinkedin, leggiCollegamento, leggiPost, leggiProfilo, leggiUno, nuovoPost, programma, salvaProfilo, salvaTesto,
   scarta, urlFoto, useAscoltaPost, useDettatura, type Post, type Profilo,
 } from './datiLinkedin'
 
@@ -212,13 +212,6 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
         <div className="mb-3 rounded-xl bg-noi-fondo px-4 py-3 text-[14px] text-noi-testo">
           <p className="font-semibold">Domande per il video.</p>
           <p className="mt-1">Leggile una alla volta e rispondi in camera, con 2 secondi di pausa tra una risposta e l'altra. Da qui non esce niente: il video lo monto io e lo pubblichi tu.</p>
-        </div>
-      )}
-      {!video && p.stato === 'bozza' && p.uscita_il && (
-        <div className="mb-3 rounded-xl bg-attesa-fondo px-4 py-3 text-[14px] text-attesa-testo">
-          <p className="font-semibold">Da rivedere: la storia l'ha scritta il sistema.</p>
-          <p className="mt-1">Mettila con i tuoi dettagli veri. Esce solo quando tocchi «Approva».</p>
-          <Bottone tipo="primo" className="mt-2" onClick={() => { window.clearTimeout(salva.current); void salvaTesto(p.id, p.scelta ?? 0, testo).then(() => approva(p.id)).then(() => { avvisa('Approvato: esce da solo all’ora del calendario.'); rifai(); chiudi() }).catch((e) => avvisa(e instanceof Error ? e.message : 'Non ho approvato.')) }}>Approva</Bottone>
         </div>
       )}
       {p.foto && <FotoPost percorso={p.foto} className="mb-3 aspect-[3/2] w-full rounded-xl bg-white object-contain" />}
