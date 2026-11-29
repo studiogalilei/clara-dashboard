@@ -66,7 +66,7 @@ export async function urlFoto(percorso: string): Promise<string | null> {
 
 /** Un post nuovo, ancora senza giorno: con «Ottimizza» lo riscrive la routine, poi si programma. */
 export async function nuovoPost(dettato: string, foto: string | null, ottimizza: boolean, video = false): Promise<string> {
-  // 27/11: «Copy video» = la routine scrive il copione del video con il metodo delle domande, come una bozza
+  // 29/11: «Domande» = la routine prepara le domande del video (Dre risponde in camera, tolte le domande resta un discorso unico), come una bozza
   const riga: Record<string, string | null> = { dettato: dettato.trim(), foto, origine: 'mio', stato: ottimizza ? 'da_scrivere' : 'bozza', testo: ottimizza ? null : dettato.trim(), richiesta: ottimizza && video ? 'copy_video' : null }
   const { data, error } = await supabase.from('linkedin_post').insert(riga).select('id').single()
   if (error) throw new Error(error.message)

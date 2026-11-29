@@ -23,10 +23,10 @@ import linkedin_desk  # noqa: E402
 
 errori = []
 
-if linkedin_desk.SETTIMANA != {0: "attualita", 1: "storia", 2: "attualita", 3: "storia", 4: "attualita"}:
-    errori.append("la settimana deve essere: lun mer e ven attualita' con immagine, mar e gio storia dal lavoro")
-if "copy_video" in (QUI / "linkedin_desk.py").read_text().split("def riempi")[1].split("def settimana")[0]:
-    errori.append("i giorni automatici non chiedono piu' copioni video: Dre non fa piu' i video")
+if linkedin_desk.SETTIMANA != {0: "attualita", 1: "storia", 2: "attualita", 3: "storia", 4: "attualita", 5: "domande"}:
+    errori.append("la settimana deve essere: lun mer e ven attualita' con immagine, mar e gio storia, sab le domande del video")
+if 'riga["richiesta"] = "copy_video"' not in (QUI / "linkedin_desk.py").read_text():
+    errori.append("il sabato deve chiedere le domande del video (copy_video), che restano bozza")
 if 'v.get("framework") == "Copy video"' not in (QUI / "linkedin_desk.py").read_text():
     errori.append("i copioni video devono restare bozza: non escono mai da soli")
 

@@ -127,8 +127,9 @@ def usati():
 
 # Dre, 27/11 notte: prima «3 storie di lavoro e 2 di attualita'», poi «anzi, 3 attualita' e 2 storie».
 # Lunedi', mercoledi' e venerdi' l'attualita' del settore con l'immagine (esce da sola), martedi' e giovedi' una storia
-# dal lavoro senza immagine (resta bozza finche' Dre non la approva). Fine settimana niente.
-SETTIMANA = {0: "attualita", 1: "storia", 2: "attualita", 3: "storia", 4: "attualita"}
+# dal lavoro senza immagine (resta bozza finche' Dre non la approva). Dre, 29/11: i video tornano come serie di domande
+# a cui risponde in camera; il sabato il sistema prepara la serie della settimana (resta bozza, non esce mai).
+SETTIMANA = {0: "attualita", 1: "storia", 2: "attualita", 3: "storia", 4: "attualita", 5: "domande"}
 GIORNI_AUTOMATICI = set(SETTIMANA)
 
 
@@ -150,6 +151,8 @@ def riempi(giorni=7):
                 continue
             quando = datetime.datetime.combine(g, datetime.time(h, m), roma)
             riga = {"autore": prof["utente"], "origine": "auto", "stato": "da_scrivere", "dettato": "", "uscita_il": quando.isoformat()}
+            if SETTIMANA[g.weekday()] == "domande":
+                riga["richiesta"] = "copy_video"   # solo le domande: Dre registra, Achille monta, Dre pubblica
             sb("POST", "/rest/v1/linkedin_post", riga)
             nuovi += 1
     print(f"post automatici da scrivere: {nuovi}")
