@@ -125,11 +125,11 @@ def usati():
                              for r in righe if r.get("versioni")} - {""}), ensure_ascii=False))
 
 
-# Dre, 27/11 notte: prima «3 storie di lavoro e 2 di attualita'», poi «anzi, 3 attualita' e 2 storie».
-# Lunedi', mercoledi' e venerdi' l'attualita' del settore con l'immagine (esce da sola), martedi' e giovedi' una storia
-# dal lavoro senza immagine (resta bozza finche' Dre non la approva). Dre, 29/11: i video tornano come serie di domande
-# a cui risponde in camera; il sabato il sistema prepara la serie della settimana (resta bozza, non esce mai).
-SETTIMANA = {0: "attualita", 1: "storia", 2: "attualita", 3: "storia", 4: "attualita", 5: "domande"}
+# Dre, 29/11: «1 giorno esperienze, 1 giorno attualita', poi ancora esperienze e poi attualita', e il video il venerdi'
+# come format del venerdi'; cosi' posto tutti i giorni». Lunedi' e mercoledi' una storia dal lavoro col disegno di Dre
+# (resta bozza finche' Dre non la approva), martedi' e giovedi' l'attualita' con la thumbnail (esce da sola), venerdi'
+# le domande del video (restano bozza: Dre registra, Achille monta, Dre pubblica). Fine settimana niente.
+SETTIMANA = {0: "storia", 1: "attualita", 2: "storia", 3: "attualita", 4: "domande"}
 GIORNI_AUTOMATICI = set(SETTIMANA)
 
 

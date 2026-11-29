@@ -4,7 +4,7 @@
 // (il riferimento sta nello storage: linkedin/_stile/riferimento-stile.png). OpenAI gpt-image-2, qualita' media.
 // Tetto: TETTO_MESE dollari al mese, contati nella tabella spesa_immagini. Oltre il tetto non disegna (mai crediti extra).
 //   {scena, dre?, stile?} -> {png: base64, spesa_mese}   (dre: protagonista Dre, l'unico con il cappellino)
-// stile (Dre, 27/11 notte, per i post di attualita'): "disegno" (il nostro, col riferimento), "foto" (foto realistica da
+// stile «thumbnail» (Dre, 29/11): la copertina fatta bene per le notizie. Stile (Dre, 27/11 notte, per i post di attualita'): "disegno" (il nostro, col riferimento), "foto" (foto realistica da
 // giornale, mai persone vere riconoscibili ne' eventi inventati), "meme" (originale, mai template famosi), "scheda"
 // (il numero grande con la fonte, nei nostri colori).
 // {modello, righe} -> un meme nei formati che esistono gia' (Dre: «meglio i formati di meme che esistono»), fatto da
@@ -21,6 +21,10 @@ const ALTRI: Record<string, { prompt: string; size: string }> = {
   foto: {
     size: "1536x1024",
     prompt: "Photorealistic editorial photograph for a business news article, as if shot by a newspaper photojournalist on a 35mm camera: natural available light, true-to-life muted colours, slight film grain, shallow depth of field, candid and slightly imperfect composition, real Italian small-business setting. No text, no logos, no brand names, no screens with readable text. No recognizable real people or celebrities: people only from behind, as hands, or out of focus in the background. No AI look: no glossy skin, no perfect symmetry, no surreal or futuristic elements, no glowing lights. Scene: ",
+  },
+  thumbnail: {
+    size: "1536x1024",
+    prompt: "A bold, professional thumbnail for a LinkedIn news post, like a well-made YouTube or news-site thumbnail. One strong, clean central visual related to the topic (a real-looking object or place, photographic, sharp, well lit), on a clean background in deep blue #061773 or royal blue #1532A8 with white, and a small touch of warm yellow #FFC400. A short headline of 2-6 words in a huge bold geometric sans-serif (like Montserrat Black), white or yellow, with strong contrast, placed on one side so it never covers the visual. Write the headline EXACTLY as given, in Italian, with correct spelling and accents, and no other text anywhere. No real people's faces, no company logos or trademarks, no robots with faces, no glowing brains, no arrows, no emojis, no clickbait effects. Modern, editorial, trustworthy. Visual and headline: ",
   },
   meme: {
     size: "1024x1024",
