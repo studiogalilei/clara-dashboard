@@ -69,8 +69,16 @@ async function conLogo(b64: string, meme = false): Promise<string> {
       let punti = Infinity;
       for (const a of angoli) { const p = pienezza(img, a[0], a[1], lw, lh) * a[2]; if (p < punti) { punti = p; posto = [a[0], a[1]]; } }
     }
-    const marchio = luce(img, posto[0], posto[1], lw, lh) < 140 ? bianco : blu;
-    img.composite(marchio, posto[0], posto[1]);
+    if (luce(img, posto[0], posto[1], lw, lh) < 140) {
+      img.composite(bianco, posto[0], posto[1]);
+    } else {
+      // sui fondi chiari il marchio bianco va su una base blu, perche' si veda (Dre: «deve avere contrasto»)
+      const pad = Math.round(lh * 0.22);
+      const base = new Image(lw + pad * 2, lh + pad * 2).fill(0x061773ff);
+      base.roundCorners(Math.round(pad * 0.9));
+      base.composite(bianco, pad, pad);
+      img.composite(base, Math.max(0, posto[0] - pad), Math.max(0, posto[1] - pad));
+    }
     const out = await img.encode(1);
     let bin = "";
     for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
