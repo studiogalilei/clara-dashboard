@@ -8,7 +8,60 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const CHIAVE = Deno.env.get("EXPANDI_RICEVI_CHIAVE") ?? "";
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const SERVIZIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const db = createClient(Deno.env.get("SUPABASE_URL")!, SERVIZIO);
+const EXP_KEY = Deno.env.get("EXPANDI_KEY") ?? "";
+const EXP_SECRET = Deno.env.get("EXPANDI_SECRET") ?? "";
+const CAMPAGNA = Deno.env.get("EXPANDI_CAMPAGNA") ?? "";   // la campagna accesa dei tour operator locali
+const API = "https://api.liaufa.com/api/v1/open-api";
+const auth = `key=${EXP_KEY}&secret=${EXP_SECRET}`;
+
+// la routine chiama con la chiave di servizio del progetto (nuova o vecchia): vale solo se apre l'elenco utenti
+async function chiaveDiServizio(t: string) {
+  if (t === SERVIZIO) return true;
+  try {
+    const prova = createClient(Deno.env.get("SUPABASE_URL")!, t, { auth: { persistSession: false } });
+    const { error } = await prova.auth.admin.listUsers({ page: 1, perPage: 1 });
+    return !error;
+  } catch { return false; }
+}
+
+function slugDi(s: string) {
+  const base = s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
+  return `${base || "azienda"}-${crypto.randomUUID().slice(0, 4)}`;
+}
+
+// IL GIUDIZIO (chiamato dalla routine con la chiave di servizio). «si»: Expandi riceve nome, azienda e il link del
+// documento (rimandare una persona gia' in campagna aggiorna i suoi segnaposto). «no»: la persona si ferma in campagna
+// prima di qualunque richiesta o messaggio.
+async function giudica(b: Record<string, any>) {
+  const { data: l } = await db.from("linkedin_lead").select("*").eq("id", b.id).maybeSingle();
+  if (!l) return { errore: "persona non trovata" };
+  const ora = new Date().toISOString();
+  if (b.esito === "si") {
+    const azienda = String(b.azienda || l.azienda || "").slice(0, 80);
+    const slug = l.slug || slugDi(azienda);
+    const r = await fetch(`${API}/campaign-instance/${CAMPAGNA}/assign/?${auth}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile_link: l.profilo, first_name: (l.nome || "").trim(), company_name: azienda, link_documento: `https://studiogalilei.com/d/${slug}` }),
+    });
+    const t = await r.text();
+    if (!r.ok) return { errore: `Expandi: ${r.status} ${t.slice(0, 200)}` };
+    await db.from("linkedin_lead").update({ stato: "in_campagna", slug, azienda, voto: b.voto ?? null, motivo: b.motivo ?? null, settore: b.settore ?? "tour operator locale", aggiornato_il: ora }).eq("id", l.id);
+    return { ok: true, slug, expandi: t.slice(0, 120) };
+  }
+  let fermato = "non era in campagna";
+  if (l.contatto_expandi) {
+    const r = await fetch(`${API}/campaign-contact/${l.contatto_expandi}/pause/?${auth}`);
+    fermato = r.ok ? "fermato in campagna" : `pausa non riuscita: ${r.status} ${(await r.text()).slice(0, 120)}`;
+    if (!r.ok) {
+      await db.from("linkedin_lead").update({ stato: "errore", motivo: `Da fermare a mano: ${fermato}`, aggiornato_il: ora }).eq("id", l.id);
+      return { errore: fermato };
+    }
+  }
+  await db.from("linkedin_lead").update({ stato: "scartato", voto: b.voto ?? null, motivo: b.motivo ?? null, aggiornato_il: ora }).eq("id", l.id);
+  return { ok: true, fermato };
+}
 
 // il link del profilo, normalizzato: https://www.linkedin.com/in/<slug>
 export function profiloDa(x: unknown): string | null {
@@ -29,6 +82,12 @@ function cerca(o: unknown, chiavi: string[]): string | null {
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
+  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (bearer && req.method === "POST" && !url.searchParams.get("k") && await chiaveDiServizio(bearer)) {
+    const b = await req.json().catch(() => ({}));
+    if (b.azione === "giudica") return Response.json(await giudica(b));
+    return Response.json({ errore: "azione sconosciuta" }, { status: 400 });
+  }
   if (!CHIAVE || url.searchParams.get("k") !== CHIAVE) return new Response("no", { status: 401 });
   if (req.method !== "POST") return new Response("ok");
   const testo = await req.text();
@@ -51,6 +110,23 @@ Deno.serve(async (req) => {
     } else if (t.includes("replied")) {
       const msg = m.last_received_message ?? (Array.isArray(m.last_received_messages) ? m.last_received_messages.join("\n") : null);
       await db.from("linkedin_lead").update({ stato: "risposto", risposto_il: ora, aggiornato_il: ora, ultima_risposta: msg ? String(msg).slice(0, 2000) : null }).eq("profilo", profilo);
+    } else if (t.includes("aggiunto")) {
+      // le liste aggiungono da sole le persone nuove alla campagna: entrano «nuove» e la routine le giudica prima
+      // della richiesta. La campagna spenta «Scartati» serve solo a parcheggiare chi e' gia' stato scartato.
+      const nomeCampagna = String(m.campaign_instance ?? "");
+      if (/^scartati/i.test(nomeCampagna)) continue;
+      const az = (c.company ?? {}) as Record<string, any>;
+      const { data: gia } = await db.from("linkedin_lead").select("id,stato").eq("profilo", profilo).maybeSingle();
+      if (gia) {
+        if (contatto) await db.from("linkedin_lead").update({ contatto_expandi: contatto, aggiornato_il: ora }).eq("id", gia.id);
+      } else {
+        await db.from("linkedin_lead").insert({
+          profilo, nome: c.first_name ?? null, cognome: c.last_name ?? null, titolo: c.job_title ?? null,
+          azienda: az.name ?? c.company_name ?? null, citta: c.address ?? az.location ?? null, fonte: "lista automatica",
+          contatto_expandi: contatto, stato: "nuovo",
+          dati_azienda: { sito: az.website ?? null, settori: az.industries ?? [], dipendenti: [az.employee_count_start ?? null, az.employee_count_end ?? null], follower: c.follower_count ?? null },
+        });
+      }
     } else if (t.includes("lista")) {
       // una lista spinta a mano: la persona entra «nuova», il filtro della notte la giudica
       const az = (c.company ?? {}) as Record<string, any>;

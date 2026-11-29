@@ -25,6 +25,8 @@ risposto» prepara il PDF «Gestionale Operativo AI - <azienda>» (modello e reg
   python3 scripts/linkedin_desk.py senza-immagine            # i post automatici gia' scritti senza immagine
   python3 scripts/linkedin_desk.py immagine <id> <file.png>  # attacca l'immagine al post (esce con il post)
   python3 scripts/linkedin_desk.py nota-salva <id> <file.pdf> # carica il PDF e segna la nota «pronta»
+  python3 scripts/linkedin_desk.py lead-nuovi [N]             # le persone arrivate dalle liste, da giudicare
+  python3 scripts/linkedin_desk.py lead-giudica <id> si|no <voto> "<motivo>" ["<azienda>"]
   python3 scripts/linkedin_desk.py documenti [N]              # le persone in campagna Expandi senza documento (le segna in_corso)
   python3 scripts/linkedin_desk.py documento-salva <id> <pdf> # carica in linkedin/documenti/<slug>.pdf e segna «pronto»
   python3 scripts/linkedin_desk.py documento-errore <id> "<perche'>"
@@ -332,6 +334,26 @@ def documento_salva(id_, file_):
 def documento_errore(id_, perche):
     sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{id_}", {"doc_stato": "errore", "doc_errore": perche[:200]})
 
+
+# IL FILTRO DEI LEAD NUOVI (29/11/2026). Le liste di Expandi aggiungono da sole le persone nuove alla campagna
+# automatica; il primo passo della campagna le manda al nostro sistema («nuovo»). La routine le giudica una per una
+# prima della visita (che arriva dopo un giorno): «si» = Expandi riceve il link del documento, «no» = la persona si
+# ferma in campagna prima di qualunque richiesta.
+def lead_nuovi(quanti=40):
+    campi = "id,profilo,nome,cognome,titolo,azienda,citta,dati_azienda,fonte,creato_il"
+    print(json.dumps(sb("GET", f"/rest/v1/linkedin_lead?stato=eq.nuovo&select={campi}&order=creato_il.asc&limit={int(quanti)}") or [],
+                     ensure_ascii=False, indent=1))
+
+
+def lead_giudica(id_, esito, voto, motivo, azienda=""):
+    if esito not in ("si", "no"):
+        sys.exit("esito: si oppure no")
+    d = _funzione("expandi", {"azione": "giudica", "id": id_, "esito": esito, "voto": int(voto), "motivo": motivo,
+                              "azienda": azienda}, timeout=60)
+    print(json.dumps(d, ensure_ascii=False))
+    if d.get("errore"):
+        sys.exit(1)
+
 def aggiungi(utente, file_):
     righe = json.load(open(file_, encoding="utf-8"))
     messe = 0
@@ -367,6 +389,8 @@ if __name__ == "__main__":
      "immagine": lambda: immagine(a[1], a[2]),
      "nota-salva": lambda: nota_salva(a[1], a[2]),
      "documenti": lambda: documenti(*(a[1:2] or [3])),
+     "lead-nuovi": lambda: lead_nuovi(*(a[1:2] or [40])),
+     "lead-giudica": lambda: lead_giudica(a[1], a[2], a[3], a[4], a[5] if len(a) > 5 else ""),
      "documento-salva": lambda: documento_salva(a[1], a[2]),
      "documento-errore": lambda: documento_errore(a[1], a[2]),
      "nota-errore": lambda: nota_errore(a[1], a[2])}[a[0]]()
