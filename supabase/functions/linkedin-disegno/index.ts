@@ -139,7 +139,8 @@ Deno.serve(async (req) => {
   if (!CHIAVE) return Response.json({ errore: "manca OPENAI_API_KEY" }, { status: 500 });
   const corpoIn = await req.json().catch(() => ({}));
   if (corpoIn.modello) return await memeDaModello(String(corpoIn.modello), Array.isArray(corpoIn.righe) ? corpoIn.righe.map(String) : []);
-  const { scena, dre, stile } = { scena: "", dre: false, stile: "disegno", ...corpoIn };
+  // marchio: false per i disegni dei documenti (Dre, 1/12: nel lead magnet niente bollino blu e giallo)
+  const { scena, dre, stile, marchio } = { scena: "", dre: false, stile: "disegno", marchio: true, ...corpoIn };
   const altro = stile && stile !== "disegno" ? ALTRI[stile] : null;
   if (stile && stile !== "disegno" && !altro) return Response.json({ errore: "stile sconosciuto" }, { status: 400 });
   if (!scena || typeof scena !== "string" || scena.length > 900) return Response.json({ errore: "serve scena" }, { status: 400 });
@@ -174,7 +175,7 @@ Deno.serve(async (req) => {
     const d = await r.json();
     if (!r.ok) return Response.json({ errore: d.error?.message ?? `OpenAI ${r.status}` }, { status: 502 });
     await db.from("spesa_immagini").upsert({ mese, dollari: gia + COSTO, immagini: Number(riga?.immagini ?? 0) + 1 });
-    return Response.json({ png: d.data?.[0]?.b64_json ? await conLogo(d.data[0].b64_json) : null, spesa_mese: +(gia + COSTO).toFixed(3) });
+    return Response.json({ png: d.data?.[0]?.b64_json ? (marchio === false ? d.data[0].b64_json : await conLogo(d.data[0].b64_json)) : null, spesa_mese: +(gia + COSTO).toFixed(3) });
   } catch (e) {
     return Response.json({ errore: String(e) }, { status: 502 });
   } finally {
