@@ -24,9 +24,11 @@ export interface Lead {
   doc_errore: string | null
   documento_aperto_il: string | null
   aperture: number
+  taglia: 'piccolo' | 'medio' | 'strutturale' | null
+  taglia_perche: string | null
 }
 
-const CAMPI = 'id,profilo,nome,cognome,titolo,azienda,stato,accettato_il,risposto_il,ultima_risposta,documento,documento_nome,doc_stato,doc_errore,documento_aperto_il,aperture'
+const CAMPI = 'id,profilo,nome,cognome,titolo,azienda,stato,accettato_il,risposto_il,ultima_risposta,documento,documento_nome,doc_stato,doc_errore,documento_aperto_il,aperture,taglia,taglia_perche'
 
 async function leggi(): Promise<Lead[]> {
   const { data, error } = await supabase.from('linkedin_lead').select(CAMPI)
@@ -54,6 +56,15 @@ function Documento({ l }: { l: Lead }) {
   return <span className="text-[13px] text-tenue">Documento in preparazione</span>
 }
 
+// La taglia del progetto immaginato nel documento (Dre, 1/12): «strutturale» vuol dire sopra circa 20.000 euro,
+// l'unico caso in cui il documento parla di bandi. Serve a sapere con chi si parla prima della call.
+function Taglia({ l }: { l: Lead }) {
+  if (!l.taglia) return null
+  const testo = l.taglia === 'strutturale' ? 'Progetto strutturale' : l.taglia === 'medio' ? 'Progetto medio' : 'Progetto piccolo'
+  const stile = l.taglia === 'strutturale' ? 'bg-velo text-blu-scuro font-semibold' : 'bg-white text-tenue border border-bordo'
+  return <span title={l.taglia_perche ?? ''} className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12px] ${stile}`}>{testo}</span>
+}
+
 function Risposta({ l }: { l: Lead }) {
   return (
     <li className="rounded-2xl border border-bordo bg-white p-4">
@@ -61,7 +72,10 @@ function Risposta({ l }: { l: Lead }) {
         <h3 className="font-titolo text-[18px] font-bold text-navy">{nomeDi(l)}</h3>
         {l.risposto_il && <span className="shrink-0 text-[13px] text-tenue">{quando(l.risposto_il)}</span>}
       </div>
-      <p className="text-[14px] text-tenue">{l.azienda || l.titolo}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[14px] text-tenue">{l.azienda || l.titolo}</p>
+        <Taglia l={l} />
+      </div>
       {l.ultima_risposta && <p className="mt-3 rounded-xl bg-velo px-3 py-2 text-[15px] leading-relaxed text-inchiostro">«{l.ultima_risposta}»</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <a href="https://www.linkedin.com/messaging/" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-blu-scuro px-4 text-[14px] font-semibold text-white hover:bg-navy">
@@ -80,7 +94,10 @@ function Riga({ l }: { l: Lead }) {
   return (
     <li className="flex min-h-16 items-center justify-between gap-3 border-b border-bordo py-3 last:border-b-0">
       <div className="min-w-0">
-        <a href={l.profilo} target="_blank" rel="noreferrer" className="block truncate text-[15px] font-semibold text-navy hover:underline">{nomeDi(l)}</a>
+        <div className="flex min-w-0 items-center gap-2">
+          <a href={l.profilo} target="_blank" rel="noreferrer" className="block truncate text-[15px] font-semibold text-navy hover:underline">{nomeDi(l)}</a>
+          <Taglia l={l} />
+        </div>
         <p className="truncate text-[13px] text-tenue">{[l.azienda, dove].filter(Boolean).join(', ')}</p>
       </div>
       <div className="shrink-0"><Documento l={l} /></div>

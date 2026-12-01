@@ -339,7 +339,14 @@ def documento_salva(id_, file_):
                                  headers={"Authorization": "Bearer " + CHIAVE, "Content-Type": "application/pdf", "x-upsert": "true"})
     urllib.request.urlopen(req, timeout=180).read()
     nome = os.path.basename(file_)
-    sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{id_}", {"documento": percorso, "documento_nome": nome, "doc_stato": "pronto", "doc_errore": None})
+    campi = {"documento": percorso, "documento_nome": nome, "doc_stato": "pronto", "doc_errore": None}
+    # 1/12: la taglia del progetto (piccolo, medio, strutturale) sta nel dati.json accanto al PDF e va nel Desk
+    dati = os.path.join(os.path.dirname(os.path.abspath(file_)), "dati.json")
+    if os.path.exists(dati):
+        d = json.load(open(dati, encoding="utf-8"))
+        if d.get("taglia") in ("piccolo", "medio", "strutturale"):
+            campi.update(taglia=d["taglia"], taglia_perche=(d.get("taglia_perche") or "")[:300] or None)
+    sb("PATCH", f"/rest/v1/linkedin_lead?id=eq.{id_}", campi)
     print(f"documento pronto: {percorso}")
 
 
