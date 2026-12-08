@@ -24,7 +24,7 @@ export default defineConfig({
         scope: './',
         name: 'Desk, Studio Galilei',
         short_name: 'Desk',
-        description: 'I lead, i post LinkedIn e le persone del team di Studio Galilei',
+        description: 'I lead di Studio Galilei',
         lang: 'it',
         theme_color: '#ffffff',
         background_color: '#ffffff',

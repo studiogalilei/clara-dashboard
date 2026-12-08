@@ -1,27 +1,25 @@
 // IL LINKEDIN DESK (27/11/2026). Dre: «eliminiamo tutto cio' che riguarda l'outbound, il desk diventa prettamente
 // per LinkedIn». Due zone: Post (il compositore e il calendario) e Persone (il funnel LinkedIn con Expandi: chi risponde, i documenti; prima: le aziende del giorno a cui mandare la
 // richiesta). Chiunque del team entra con il suo account e vede solo le sue cose (le regole stanno nel database).
-// Indirizzi: #/d/lead, #/d/post, #/d/persone (e #/d/linkedin, il vecchio indirizzo dei post).
+// Indirizzi: #/d/lead (e #/d/post per guardare i post automatici, fuori dal menu).
 // 8/12: prima zona i Lead della landing Touris (il foglio condiviso con Carlo e Giacomo), da gestire dal telefono.
+// 8/12, Dre: «il desk mi servira' solo per gestire i lead Meta»: nel menu c'e' solo Lead. Persone (il funnel con
+// Expandi, trial scaduto) e' tolta; i post automatici continuano a uscire da soli e si vedono ancora a #/d/post.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import Login from '../Login'
 import { Icona, type NomeIcona } from '../ui/pezzi'
 import Linkedin from './Linkedin'
-import Persone from './Persone'
 import Lead from './Lead'
 
-type Voce = 'lead' | 'post' | 'persone'
+type Voce = 'lead' | 'post'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'lead', nome: 'Lead', icona: 'telefono' },
-  { voce: 'post', nome: 'Post', icona: 'penna' },
-  { voce: 'persone', nome: 'Persone', icona: 'persone' },
 ]
 
 function leggi(): Voce {
   const h = window.location.hash
-  if (/^#\/d\/persone/.test(h)) return 'persone'
   if (/^#\/d\/(post|linkedin)/.test(h)) return 'post'
   return 'lead'
 }
@@ -65,23 +63,10 @@ export default function Desk() {
         <button type="button" onClick={() => void supabase.auth.signOut()} className="mt-auto min-h-11 rounded-xl px-3.5 text-left text-[13px] font-semibold text-white/70 hover:text-white">Esci</button>
       </nav>
 
-      <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'persone' ? <Persone /> : voce === 'post' ? <Linkedin /> : <Lead />}
+      <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
+        {voce === 'post' ? <Linkedin /> : <Lead />}
       </main>
 
-      <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-30 border-t border-bordo bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <ul className="mx-auto flex max-w-md">
-          {VOCI.map((v) => (
-            <li key={v.voce} className="flex-1">
-              <a href={`#/d/${v.voce}`} aria-current={voce === v.voce ? 'page' : undefined}
-                 className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${voce === v.voce ? 'text-navy' : 'text-tenue'}`}>
-                <span className={`flex h-8 w-14 items-center justify-center rounded-full ${voce === v.voce ? 'bg-navy/10' : ''}`}><Icona nome={v.icona} className="h-[21px] w-[21px]" /></span>
-                {v.nome}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
     </div>
   )
 }
