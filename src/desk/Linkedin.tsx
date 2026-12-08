@@ -45,6 +45,10 @@ function Testata({ d }: { d: Date }) {
 function FotoPost({ percorso, className }: { percorso: string; className: string }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => { let vivo = true; void urlFoto(percorso).then((u) => { if (vivo) setUrl(u) }); return () => { vivo = false } }, [percorso])
+  // dall'8/12 i post automatici delle storie hanno il carosello (PDF): si apre in una scheda nuova
+  if (percorso.endsWith('.pdf')) return url
+    ? <a href={url} target="_blank" rel="noreferrer" className={`flex items-center justify-center ${className} bg-velo text-[14px] font-semibold text-tenue`}>Carosello</a>
+    : <span className={`block ${className} bg-velo`} />
   return url ? <img src={url} alt="" className={className} /> : <span className={`block ${className} bg-velo`} />
 }
 
