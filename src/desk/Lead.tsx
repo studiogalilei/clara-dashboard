@@ -36,6 +36,14 @@ const PUNTO: Record<Stato, string> = {
   'Call con programmatore': 'bg-opp-segno', 'Proposta inviata': 'bg-attesa-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-spento',
 }
 const ORDINE_GRUPPI: Gruppo[] = ['Adesso', 'Oggi', 'Domani', 'Più avanti', 'Senza data']
+// Un colore per giorno, a semaforo: rosso è già ora, verde oggi, arancione domani, blu più avanti.
+const COLORE_GRUPPO: Record<Gruppo, string> = {
+  'Adesso': 'bg-[#c8281c]',
+  'Oggi': 'bg-[#15803d]',
+  'Domani': 'bg-[#c2410c]',
+  'Più avanti': 'bg-blu-scuro',
+  'Senza data': 'bg-spento',
+}
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
   if (!stato) return null
@@ -280,6 +288,33 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
   )
 }
 
+// Il link di Cal.com da mandare ai lead: un tocco e lo copi.
+const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
+
+function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
+  const [copiato, setCopiato] = useState(false)
+  const copia = async () => {
+    try { await navigator.clipboard.writeText(LINK_CAL) } catch {
+      const t = document.createElement('textarea'); t.value = LINK_CAL; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove()
+    }
+    setCopiato(true); avvisa('Link copiato. Incollalo nel messaggio.')
+    window.setTimeout(() => setCopiato(false), 2000)
+  }
+  return (
+    <div className="mb-5 flex items-center gap-3 rounded-xl bg-white p-3 pl-4 shadow-[var(--shadow-carta)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="oggi" className="h-5 w-5" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-semibold text-navy">Link per prenotare la call</p>
+        <p className="truncate text-[13px] text-tenue">cal.com/studiogalilei/chiamata-conoscitiva</p>
+      </div>
+      <button type="button" onClick={() => { void copia() }} aria-label="Copia il link per prenotare la call"
+              className={`inline-flex min-h-11 w-[116px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors duration-150 ${copiato ? 'bg-ok-fondo text-ok-testo' : 'bg-velo text-navy hover:bg-bordo'}`}>
+        <Icona nome={copiato ? 'ok' : 'copia'} className="h-[18px] w-[18px]" /> {copiato ? 'Copiato' : 'Copia'}
+      </button>
+    </div>
+  )
+}
+
 export default function Lead() {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
@@ -328,6 +363,8 @@ export default function Lead() {
         </button>
       </div>
 
+      <LinkCalendario avvisa={(testo) => mostra({ testo })} />
+
       <div role="tablist" aria-label="Quali lead" className="mb-5 inline-flex rounded-xl bg-white p-1 shadow-[var(--shadow-carta)]">
         {[{ k: false, n: 'Da seguire', c: aperti.length }, { k: true, n: 'Vinti e persi', c: finiti.length }].map((x) => (
           <button key={x.n} type="button" role="tab" aria-selected={chiusi === x.k} onClick={() => setChiusi(x.k)}
@@ -345,7 +382,10 @@ export default function Lead() {
             : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
               : gruppi.map(({ g, righe }) => (
                 <section key={g} className="mb-6">
-                  <h2 className={`mb-2.5 font-titolo text-[17px] font-bold ${g === 'Adesso' ? 'text-no-testo' : 'text-navy'}`}>{g} <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span></h2>
+                  <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
+                    <span className={`rounded-full px-3 py-1 !text-white ${COLORE_GRUPPO[g]}`}>{g}</span>
+                    <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
+                  </h2>
                   <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
                 </section>
               ))}
