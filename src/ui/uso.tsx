@@ -14,7 +14,7 @@ export function useAvviso() {
   }, [])
   useEffect(() => () => window.clearTimeout(t.current), [])
   const vista = (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:bottom-6">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 lg:bottom-6">
       {avviso && (
         <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-inchiostro px-4 py-3 text-[14px] text-white shadow-lg">
           <span>{avviso.testo}</span>

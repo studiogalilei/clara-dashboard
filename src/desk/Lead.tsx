@@ -1,0 +1,294 @@
+// I LEAD (8/12/2026). Dre: «aggiornami il desk con sta roba in modo clean, cosi' posso avere i lead e tutto
+// gestibile li' da telefono in easy». Il foglio «Lead Touris» resta la fonte (lo usano anche Carlo e Giacomo):
+// qui si vede chi c'e' da sentire, in ordine di tempo, e si chiama o si scrive con un tocco. La scheda cambia
+// stato, data, chi lo segue e la nota, e il foglio si aggiorna e si riordina da solo.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
+import { useAvviso, useDati } from '../ui/uso'
+import { Foglio } from './Linkedin'
+import {
+  CHI, ORIGINI, PERSO, STATI, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
+  type Campi, type Gruppo, type Lead as LeadT, type Nuovo, type Stato,
+} from './datiLead'
+
+// Un colore per stato, sempre con la parola accanto: verde pieno = c'e' da fare un gesto adesso.
+const TONO: Record<Stato, string> = {
+  'Da chiamare': 'bg-ok-segno text-white',
+  'Non risponde': 'bg-giallo-fondo text-giallo-testo border border-giallo-bordo',
+  'Call di analisi': 'bg-noi-fondo text-noi-testo border border-noi-bordo',
+  'Call con programmatore': 'bg-opp-fondo text-opp-testo border border-opp-bordo',
+  'Proposta inviata': 'bg-attesa-fondo text-attesa-testo border border-attesa-bordo',
+  'Vinto': 'bg-ok-fondo text-ok-testo border border-ok-bordo',
+  'Perso': 'bg-velo text-tenue border border-bordo',
+}
+const ORDINE_GRUPPI: Gruppo[] = ['Adesso', 'Oggi', 'Domani', 'Più avanti', 'Senza data']
+
+function Pillola({ stato }: { stato: LeadT['stato'] }) {
+  if (!stato) return null
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
+}
+
+/** I due gesti che si fanno da telefono: chiamare e scrivere su WhatsApp. Grandi, rotondi, a destra della carta. */
+function Gesti({ l }: { l: LeadT }) {
+  if (!l.telefono) return null
+  const ferma = (e: React.MouseEvent) => e.stopPropagation()
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
+         className="flex h-11 w-11 items-center justify-center rounded-full bg-ok-segno text-white hover:bg-ok-testo">
+        <Icona nome="telefono" className="h-[19px] w-[19px]" />
+      </a>
+      <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`WhatsApp a ${l.nome}`}
+         className="flex h-11 w-11 items-center justify-center rounded-full border border-bordo bg-white text-inchiostro hover:border-tenue">
+        <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
+      </a>
+    </div>
+  )
+}
+
+function Carta({ l, apri }: { l: LeadT; apri: () => void }) {
+  const q = quando(l)
+  return (
+    <li>
+      <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
+           className="carta flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:border-tenue">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</p>
+            {q.testo && <span className={`shrink-0 text-[13.5px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
+          </div>
+          {l.azienda && <p className="truncate text-[14px] text-tenue">{l.azienda}</p>}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Pillola stato={l.stato} />
+            {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
+            {l.calendario && <span className="text-[13px] text-tenue">dal calendario</span>}
+          </div>
+        </div>
+        <Gesti l={l} />
+      </div>
+    </li>
+  )
+}
+
+/** Una scelta fra poche parole: tocchi e basta, niente menu a tendina. */
+function Scelte<T extends string>({ valori, scelto, cambia, toni }: {
+  valori: readonly T[]; scelto: string; cambia: (v: T) => void; toni?: Partial<Record<T, string>>
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {valori.map((v) => {
+        const si = v === scelto
+        return (
+          <button key={v} type="button" aria-pressed={si} onClick={() => cambia(v)}
+                  className={`min-h-11 rounded-full px-3.5 text-[14px] font-semibold ${si ? (toni?.[v] ?? 'bg-blu-scuro text-white') + ' ring-2 ring-inchiostro/80 ring-offset-1' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
+            {v}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function Etichetta({ children }: { children: React.ReactNode }) {
+  return <p className="mb-2 mt-5 text-[13px] font-bold uppercase tracking-[.06em] text-inchiostro">{children}</p>
+}
+
+/** Scorciatoie per la data: un tocco invece del calendario. */
+function scorciatoie(): Array<{ nome: string; d: Date }> {
+  const tra = (giorni: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); d.setHours(h, m, 0, 0); return d }
+  const fraUnOra = new Date(Date.now() + 3_600_000); fraUnOra.setMinutes(fraUnOra.getMinutes() < 30 ? 30 : 60, 0, 0)
+  const lunedi = tra((8 - new Date().getDay()) % 7 || 7, 10)
+  return [
+    { nome: 'Tra un’ora', d: fraUnOra },
+    { nome: 'Domani 10:00', d: tra(1, 10) },
+    { nome: 'Domani 15:00', d: tra(1, 15) },
+    { nome: 'Tra 3 giorni', d: tra(3, 10) },
+    { nome: 'Lunedì', d: lunedi },
+  ]
+}
+
+function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chiudi: () => void }) {
+  const [nota, setNota] = useState(l.note)
+  const t = useRef(0)
+  const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
+  const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
+  const call = l.stato === 'Call di analisi' || l.stato === 'Call con programmatore'
+  const titoloData = call ? 'Quando è la call' : l.stato === 'Proposta inviata' ? 'Quando lo risenti' : chiuso(l) ? 'Data' : 'Quando lo senti'
+  return (
+    <Foglio titolo={l.nome || l.telefono} chiudi={esci}>
+      {(l.azienda || l.sito) && (
+        <p className="-mt-2 text-[15px] text-tenue">
+          {l.azienda}{l.azienda && l.sito ? ', ' : ''}
+          {l.sito && <a href={`https://${l.sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline-offset-2 hover:underline">{l.sito}</a>}
+        </p>
+      )}
+
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-ok-segno text-[13px] font-semibold text-white hover:bg-ok-testo"><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
+        {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-bordo bg-white text-[13px] font-semibold text-inchiostro hover:border-tenue"><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
+        {l.email && <a href={`mailto:${l.email}`} className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-bordo bg-white text-[13px] font-semibold text-inchiostro hover:border-tenue"><Icona nome="mail" className="h-5 w-5" />Email</a>}
+      </div>
+
+      <Etichetta>Stato</Etichetta>
+      <Scelte valori={STATI} scelto={l.stato} toni={TONO} cambia={(s) => salva({ stato: s })} />
+
+      {l.stato === 'Perso' && (
+        <>
+          <Etichetta>Perché</Etichetta>
+          <Scelte valori={PERSO} scelto={l.perso} cambia={(p) => salva({ perso: p })} />
+        </>
+      )}
+
+      <Etichetta>{titoloData}</Etichetta>
+      <input type="datetime-local" value={perInput(l.data)} aria-label={titoloData}
+             onChange={(e) => { if (e.target.value) salva({ data: new Date(e.target.value).toISOString() }) }}
+             className="min-h-12 w-full rounded-xl border border-bordo bg-white px-3 text-[16px] font-semibold text-inchiostro focus:border-blu-scuro focus:outline-none" />
+      {!chiuso(l) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {scorciatoie().map((s) => (
+            <button key={s.nome} type="button" onClick={() => salva({ data: s.d.toISOString() })}
+                    className="min-h-10 rounded-full bg-velo px-3 text-[13.5px] font-semibold text-inchiostro hover:bg-bordo">{s.nome}</button>
+          ))}
+        </div>
+      )}
+
+      <Etichetta>Chi lo segue</Etichetta>
+      <Scelte valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
+
+      <Etichetta>Nota</Etichetta>
+      <textarea value={nota} onChange={(e) => scriviNota(e.target.value)} rows={3} aria-label="Nota"
+                placeholder="Scrivi qui, si salva da sola"
+                className="w-full resize-y rounded-xl border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
+
+      {(l.problema || l.partenze || l.telefono || l.email || l.da_dove) && (
+        <dl className="mt-5 space-y-2.5 rounded-xl bg-velo px-4 py-3 text-[14.5px]">
+          {l.problema && <div><dt className="font-semibold text-inchiostro">Cosa gli fa perdere tempo</dt><dd className="text-inchiostro">{l.problema}</dd></div>}
+          {l.partenze && <div><dt className="font-semibold text-inchiostro">Partenze in alta stagione</dt><dd className="text-inchiostro">{l.partenze}</dd></div>}
+          {l.telefono && <div><dt className="font-semibold text-inchiostro">Telefono</dt><dd className="select-all text-inchiostro">{l.telefono}</dd></div>}
+          {l.email && <div><dt className="font-semibold text-inchiostro">Email</dt><dd className="select-all break-all text-inchiostro">{l.email}</dd></div>}
+          {l.da_dove && <div><dt className="font-semibold text-inchiostro">Da dove</dt><dd className="text-inchiostro">{l.da_dove}</dd></div>}
+          {l.arrivato && <div><dt className="font-semibold text-inchiostro">Arrivato</dt><dd className="text-inchiostro">{new Date(l.arrivato).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</dd></div>}
+        </dl>
+      )}
+    </Foglio>
+  )
+}
+
+const campo = 'mt-1 min-h-12 w-full rounded-xl border border-bordo bg-white px-3 text-[16px] text-inchiostro focus:border-blu-scuro focus:outline-none'
+
+/** Chi scrive su WhatsApp o chiama senza passare dal modulo: lo metti tu, finisce nel foglio come gli altri. */
+function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi: () => void }) {
+  const [n, setN] = useState<Nuovo>({ nome: '', azienda: '', telefono: '', email: '', da_dove: 'WhatsApp', note: '' })
+  const [invio, setInvio] = useState(false)
+  const [errore, setErrore] = useState<string | null>(null)
+  const metti = (k: keyof Nuovo) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setN({ ...n, [k]: e.target.value })
+  const pronto = n.nome.trim() && (n.telefono.replace(/\D/g, '').length >= 6 || n.email.includes('@'))
+  const vai = async () => {
+    setInvio(true); setErrore(null)
+    try { await crea(n); chiudi() } catch (e) { setErrore(e instanceof Error ? e.message : 'Non l’ho salvato.'); setInvio(false) }
+  }
+  return (
+    <Foglio titolo="Nuovo lead" chiudi={chiudi}>
+      <form onSubmit={(e) => { e.preventDefault(); if (pronto) void vai() }} className="space-y-3">
+        <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Nome</span>
+          <input value={n.nome} onChange={metti('nome')} autoComplete="off" className={campo} /></label>
+        <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Azienda</span>
+          <input value={n.azienda} onChange={metti('azienda')} autoComplete="off" className={campo} /></label>
+        <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Telefono</span>
+          <input value={n.telefono} onChange={metti('telefono')} type="tel" inputMode="tel" autoComplete="off" className={campo} /></label>
+        <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Email</span>
+          <input value={n.email} onChange={metti('email')} type="email" inputMode="email" autoComplete="off" className={campo} /></label>
+        <div>
+          <span className="text-[14px] font-semibold text-inchiostro">Da dove</span>
+          <div className="mt-1"><Scelte valori={ORIGINI} scelto={n.da_dove} cambia={(v) => setN({ ...n, da_dove: v })} /></div>
+        </div>
+        <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Nota</span>
+          <textarea value={n.note} onChange={metti('note')} rows={2} className={`${campo} py-2.5`} /></label>
+        {errore && <p role="alert" className="text-[14px] font-semibold text-no-testo">{errore}</p>}
+        <button type="submit" disabled={!pronto || invio}
+                className="min-h-12 w-full rounded-xl bg-blu-scuro text-[16px] font-semibold text-white hover:bg-navy disabled:opacity-50">
+          {invio ? 'Lo metto nel foglio…' : 'Aggiungi'}
+        </button>
+      </form>
+    </Foglio>
+  )
+}
+
+export default function Lead() {
+  const prima = useMemo(() => ricordata(), [])
+  const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
+  const { mostra, vista } = useAvviso()
+  const [aperto, setAperto] = useState<string | null>(null)
+  const [nuovo, setNuovo] = useState(false)
+  const [chiusi, setChiusi] = useState(false)
+  const [, ridisegna] = useState(0)
+  const ricarica = useCallback(() => { void rifai() }, [rifai])
+
+  // l'ora passa: «da 2 ore» e i gruppi si aggiornano da soli
+  useEffect(() => { const t = window.setInterval(() => ridisegna((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
+
+  const tutti = dati ?? prima ?? []
+  const lead = tutti.find((l) => l.id === aperto) ?? null
+
+  // si cambia subito sullo schermo, il foglio arriva dopo con la lista vera
+  const salva = useCallback((id: string, c: Campi) => {
+    setDati((d) => (d ?? prima ?? []).map((l) => (l.id === id ? { ...l, ...c } : l)))
+    aggiornaLead(id, c)
+      .then((lista) => {
+        setDati(lista)
+        if (c.stato === 'Vinto') mostra({ testo: 'Vinto. Bravo.' })
+        else if (c.stato || c.data) mostra({ testo: 'Salvato nel foglio.' })
+      })
+      .catch((e: unknown) => { mostra({ testo: e instanceof Error ? e.message : 'Non ho salvato.' }); void rifai() })
+  }, [setDati, prima, mostra, rifai])
+
+  const crea = useCallback(async (n: Nuovo) => {
+    const lista = await nuovoLead(n)
+    setDati(lista)
+    mostra({ testo: `${n.nome} è nel foglio.` })
+  }, [setDati, mostra])
+
+  const aperti = tutti.filter((l) => !chiuso(l))
+  const finiti = tutti.filter(chiuso)
+  const gruppi = ORDINE_GRUPPI.map((g) => ({ g, righe: aperti.filter((l) => gruppo(l) === g) })).filter((x) => x.righe.length)
+
+  return (
+    <div className="mx-auto max-w-2xl pb-10">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="font-titolo text-[28px] font-extrabold text-navy">Lead</h1>
+        <button type="button" onClick={() => setNuovo(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blu-scuro px-4 text-[14px] font-semibold text-white hover:bg-navy">
+          <Icona nome="piu" className="h-[18px] w-[18px]" /> Nuovo
+        </button>
+      </div>
+
+      <div role="tablist" aria-label="Quali lead" className="mb-5 inline-flex rounded-xl bg-white p-1 shadow-[var(--shadow-carta)]">
+        {[{ k: false, n: 'Da seguire', c: aperti.length }, { k: true, n: 'Vinti e persi', c: finiti.length }].map((x) => (
+          <button key={x.n} type="button" role="tab" aria-selected={chiusi === x.k} onClick={() => setChiusi(x.k)}
+                  className={`min-h-10 rounded-lg px-3.5 text-[14px] font-semibold ${chiusi === x.k ? 'bg-navy text-white' : 'text-inchiostro hover:bg-velo'}`}>
+            {x.n} <span className={chiusi === x.k ? 'text-white/80' : 'text-tenue'}>{x.c}</span>
+          </button>
+        ))}
+      </div>
+
+      {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
+        : caricando && !tutti.length ? <Carico righe={4} />
+          : chiusi
+            ? (finiti.length ? <ul className="space-y-2.5">{finiti.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
+              : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
+            : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
+              : gruppi.map(({ g, righe }) => (
+                <section key={g} className="mb-6">
+                  <h2 className={`mb-2.5 font-titolo text-[17px] font-bold ${g === 'Adesso' ? 'text-no-testo' : 'text-navy'}`}>{g} <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span></h2>
+                  <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
+                </section>
+              ))}
+
+      {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
+
+      {lead && <Scheda key={lead.id} l={lead} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
+      {vista}
+    </div>
+  )
+}

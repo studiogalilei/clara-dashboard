@@ -1,7 +1,8 @@
 // IL LINKEDIN DESK (27/11/2026). Dre: «eliminiamo tutto cio' che riguarda l'outbound, il desk diventa prettamente
 // per LinkedIn». Due zone: Post (il compositore e il calendario) e Persone (il funnel LinkedIn con Expandi: chi risponde, i documenti; prima: le aziende del giorno a cui mandare la
 // richiesta). Chiunque del team entra con il suo account e vede solo le sue cose (le regole stanno nel database).
-// Indirizzi: #/d/post, #/d/persone (e #/d/linkedin, il vecchio indirizzo dei post).
+// Indirizzi: #/d/lead, #/d/post, #/d/persone (e #/d/linkedin, il vecchio indirizzo dei post).
+// 8/12: prima zona i Lead della landing Touris (il foglio condiviso con Carlo e Giacomo), da gestire dal telefono.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
@@ -9,15 +10,20 @@ import Login from '../Login'
 import { Icona, type NomeIcona } from '../ui/pezzi'
 import Linkedin from './Linkedin'
 import Persone from './Persone'
+import Lead from './Lead'
 
-type Voce = 'post' | 'persone'
+type Voce = 'lead' | 'post' | 'persone'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
+  { voce: 'lead', nome: 'Lead', icona: 'telefono' },
   { voce: 'post', nome: 'Post', icona: 'penna' },
   { voce: 'persone', nome: 'Persone', icona: 'persone' },
 ]
 
 function leggi(): Voce {
-  return /^#\/d\/persone/.test(window.location.hash) ? 'persone' : 'post'
+  const h = window.location.hash
+  if (/^#\/d\/persone/.test(h)) return 'persone'
+  if (/^#\/d\/(post|linkedin)/.test(h)) return 'post'
+  return 'lead'
 }
 
 export default function Desk() {
@@ -44,7 +50,7 @@ export default function Desk() {
       <nav aria-label="Sezioni" className="hidden w-56 shrink-0 flex-col bg-navy-scuro px-3 py-5 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh">
         <div className="mb-6 flex items-center gap-3 px-3">
           <img src={`${import.meta.env.BASE_URL}sg-simbolo.svg`} alt="Studio Galilei" width={26} height={30} className="shrink-0 brightness-0 invert" />
-          <span className="leading-tight"><span className="block text-[11px] font-extrabold tracking-[.14em]">STUDIO GALILEI</span><span className="block text-[10px] tracking-[.12em] text-white/70">LINKEDIN DESK</span></span>
+          <span className="leading-tight"><span className="block text-[11px] font-extrabold tracking-[.14em]">STUDIO GALILEI</span><span className="block text-[10px] tracking-[.12em] text-white/70">DESK</span></span>
         </div>
         <ul className="space-y-1">
           {VOCI.map((v) => (
@@ -60,7 +66,7 @@ export default function Desk() {
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'persone' ? <Persone /> : <Linkedin />}
+        {voce === 'persone' ? <Persone /> : voce === 'post' ? <Linkedin /> : <Lead />}
       </main>
 
       <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-30 border-t border-bordo bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

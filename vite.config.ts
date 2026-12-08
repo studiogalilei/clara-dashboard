@@ -17,14 +17,14 @@ export default defineConfig({
       // prende il posto del vecchio appena scaricato (skipWaiting, clientsClaim); l'app ricarica da sola quando
       // e' ferma, se no mostra «Nuova versione: tocca per aggiornare» (src/Aggiorna.tsx), cosi' sul telefono non resta la versione vecchia fino al giorno dopo.
       workbox: { skipWaiting: true, clientsClaim: true, globIgnores: ['**/brand/**', '**/lab/**'] },
-      // LA WEB APP SUL TELEFONO: l'icona sulla Home apre il LinkedIn Desk sui post (27/11).
+      // LA WEB APP SUL TELEFONO: l'icona sulla Home apre il Desk sui lead (8/12; prima sui post).
       manifest: {
         id: './',
-        start_url: './#/d/post',
+        start_url: './#/d/lead',
         scope: './',
-        name: 'LinkedIn Desk, Studio Galilei',
-        short_name: 'LinkedIn Desk',
-        description: 'I post LinkedIn e le persone del giorno del team di Studio Galilei',
+        name: 'Desk, Studio Galilei',
+        short_name: 'Desk',
+        description: 'I lead, i post LinkedIn e le persone del team di Studio Galilei',
         lang: 'it',
         theme_color: '#ffffff',
         background_color: '#ffffff',

@@ -49,7 +49,9 @@ function FotoPost({ percorso, className }: { percorso: string; className: string
 }
 
 /** Il foglio che sale dal basso: per scegliere giorno e ora, o per aprire un post del calendario. */
-function Foglio({ titolo, chiudi, children }: { titolo: string; chiudi: () => void; children: React.ReactNode }) {
+export function Foglio({ titolo, chiudi, children }: { titolo: string; chiudi: () => void; children: React.ReactNode }) {
+  // mentre il foglio e' aperto la pagina sotto sta ferma: sul telefono si scorre solo il foglio
+  useEffect(() => { const prima = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prima } }, [])
   return (
     <div role="dialog" aria-modal="true" aria-label={titolo} className="fixed inset-0 z-50 flex items-end justify-center bg-inchiostro/40 lg:items-center" onClick={chiudi}>
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))] lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>
