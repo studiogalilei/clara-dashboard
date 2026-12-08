@@ -49,17 +49,26 @@ function FotoPost({ percorso, className }: { percorso: string; className: string
 }
 
 /** Il foglio che sale dal basso: per scegliere giorno e ora, o per aprire un post del calendario. */
-export function Foglio({ titolo, chiudi, children }: { titolo: string; chiudi: () => void; children: React.ReactNode }) {
+export function Foglio({ titolo, sotto, chiudi, children }: { titolo: string; sotto?: React.ReactNode; chiudi: () => void; children: React.ReactNode }) {
   // mentre il foglio e' aperto la pagina sotto sta ferma: sul telefono si scorre solo il foglio
   useEffect(() => { const prima = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prima } }, [])
+  // 8/12, Dre sulla scheda del lead: il titolo e la X restano sempre in vista, si scorre solo il contenuto
   return (
     <div role="dialog" aria-modal="true" aria-label={titolo} className="fixed inset-0 z-50 flex items-end justify-center bg-inchiostro/40 lg:items-center" onClick={chiudi}>
-      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))] lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-titolo text-[21px] font-extrabold text-navy">{titolo}</h2>
-          <button type="button" onClick={chiudi} aria-label="Chiudi" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-velo"><Icona nome="chiudi" /></button>
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] bg-white lg:rounded-[20px]" onClick={(e) => e.stopPropagation()}>
+        <div className="shrink-0 border-b border-bordo px-5 pb-3 pt-2 lg:pt-4">
+          <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-bordo lg:hidden" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate font-titolo text-[20px] font-extrabold leading-tight text-navy">{titolo}</h2>
+              {sotto && <div className="mt-0.5 truncate text-[14px] text-tenue">{sotto}</div>}
+            </div>
+            <button type="button" onClick={chiudi} aria-label="Chiudi" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-inchiostro hover:bg-bordo"><Icona nome="chiudi" className="h-[18px] w-[18px]" /></button>
+          </div>
         </div>
-        {children}
+        <div className="overflow-y-auto overscroll-contain px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-4">
+          {children}
+        </div>
       </div>
     </div>
   )

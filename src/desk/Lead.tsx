@@ -21,11 +21,25 @@ const TONO: Record<Stato, string> = {
   'Vinto': 'bg-ok-fondo text-ok-testo border border-ok-bordo',
   'Perso': 'bg-velo text-tenue border border-bordo',
 }
+// nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
+const SCELTO: Record<Stato, string> = {
+  'Da chiamare': 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo',
+  'Non risponde': 'bg-giallo-fondo text-giallo-testo ring-1 ring-giallo-bordo',
+  'Call di analisi': 'bg-noi-fondo text-noi-testo ring-1 ring-noi-bordo',
+  'Call con programmatore': 'bg-opp-fondo text-opp-testo ring-1 ring-opp-bordo',
+  'Proposta inviata': 'bg-attesa-fondo text-attesa-testo ring-1 ring-attesa-bordo',
+  'Vinto': 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo',
+  'Perso': 'bg-velo text-inchiostro ring-1 ring-bordo',
+}
+const PUNTO: Record<Stato, string> = {
+  'Da chiamare': 'bg-ok-segno', 'Non risponde': 'bg-giallo-segno', 'Call di analisi': 'bg-noi-segno',
+  'Call con programmatore': 'bg-opp-segno', 'Proposta inviata': 'bg-attesa-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-spento',
+}
 const ORDINE_GRUPPI: Gruppo[] = ['Adesso', 'Oggi', 'Domani', 'Più avanti', 'Senza data']
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
   if (!stato) return null
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
 }
 
 /** I due gesti che si fanno da telefono: chiamare e scrivere su WhatsApp. Grandi, rotondi, a destra della carta. */
@@ -35,11 +49,11 @@ function Gesti({ l }: { l: LeadT }) {
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
-         className="flex h-11 w-11 items-center justify-center rounded-full bg-ok-segno text-white hover:bg-ok-testo">
+         className="flex h-11 w-11 items-center justify-center rounded-xl bg-ok-segno text-white hover:bg-ok-testo">
         <Icona nome="telefono" className="h-[19px] w-[19px]" />
       </a>
       <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`WhatsApp a ${l.nome}`}
-         className="flex h-11 w-11 items-center justify-center rounded-full border border-bordo bg-white text-inchiostro hover:border-tenue">
+         className="flex h-11 w-11 items-center justify-center rounded-xl bg-velo text-inchiostro hover:border-tenue">
         <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
       </a>
     </div>
@@ -70,18 +84,22 @@ function Carta({ l, apri }: { l: LeadT; apri: () => void }) {
   )
 }
 
-/** Una scelta fra poche parole: tocchi e basta, niente menu a tendina. */
-function Scelte<T extends string>({ valori, scelto, cambia, toni }: {
-  valori: readonly T[]; scelto: string; cambia: (v: T) => void; toni?: Partial<Record<T, string>>
+const SPUNTA = 'M20 6L9 17l-5-5'
+
+/** Una scelta fra poche voci, a griglia: tocchi e basta. Quella scelta ha il suo colore e la spunta. */
+function Griglia<T extends string>({ valori, scelto, cambia, toni, punti }: {
+  valori: readonly T[]; scelto: string; cambia: (v: T) => void; toni?: Partial<Record<T, string>>; punti?: Partial<Record<T, string>>
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-2 gap-1.5">
       {valori.map((v) => {
         const si = v === scelto
         return (
           <button key={v} type="button" aria-pressed={si} onClick={() => cambia(v)}
-                  className={`min-h-11 rounded-full px-3.5 text-[14px] font-semibold ${si ? (toni?.[v] ?? 'bg-blu-scuro text-white') + ' ring-2 ring-inchiostro/80 ring-offset-1' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
-            {v}
+                  className={`flex min-h-11 items-center gap-2 rounded-[10px] px-3 py-2 text-left text-[14.5px] font-semibold leading-tight transition-colors duration-150 ${si ? (toni?.[v] ?? 'bg-noi-fondo text-noi-testo ring-1 ring-noi-bordo') : 'bg-velo text-inchiostro hover:bg-bordo'}`}>
+            {punti?.[v] && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${punti[v]}`} />}
+            <span className="min-w-0 flex-1">{v}</span>
+            {si && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true"><path d={SPUNTA} /></svg>}
           </button>
         )
       })}
@@ -89,8 +107,33 @@ function Scelte<T extends string>({ valori, scelto, cambia, toni }: {
   )
 }
 
-function Etichetta({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 mt-5 text-[13px] font-bold uppercase tracking-[.06em] text-inchiostro">{children}</p>
+/** Tre voci in fila, come un interruttore: per chi lo segue. Toccare quella scelta la toglie. */
+function Segmenti<T extends string>({ valori, scelto, cambia }: { valori: readonly T[]; scelto: string; cambia: (v: T) => void }) {
+  return (
+    <div className="grid rounded-[12px] bg-velo p-1" style={{ gridTemplateColumns: `repeat(${valori.length}, minmax(0, 1fr))` }}>
+      {valori.map((v) => (
+        <button key={v} type="button" aria-pressed={v === scelto} onClick={() => cambia(v)}
+                className={`min-h-10 rounded-[9px] text-[14.5px] font-semibold transition-colors duration-150 ${v === scelto ? 'bg-white text-navy shadow-[var(--shadow-carta)]' : 'text-inchiostro hover:bg-white/60'}`}>
+          {v}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Sezione({ titolo, children }: { titolo: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-6 first:mt-0">
+      <h3 className="mb-2 text-[13.5px] font-bold text-inchiostro">{titolo}</h3>
+      {children}
+    </section>
+  )
+}
+
+const giornoOra = (iso: string) => {
+  const d = new Date(iso)
+  const g = d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'long' })
+  return `${g.charAt(0).toUpperCase()}${g.slice(1)}, ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
 }
 
 /** Scorciatoie per la data: un tocco invece del calendario. */
@@ -114,67 +157,90 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
   const call = l.stato === 'Call di analisi' || l.stato === 'Call con programmatore'
   const titoloData = call ? 'Quando è la call' : l.stato === 'Proposta inviata' ? 'Quando lo risenti' : chiuso(l) ? 'Data' : 'Quando lo senti'
+  const q = quando(l)
+  const sotto = (l.azienda || l.sito) ? (
+    <>
+      {l.azienda}{l.azienda && l.sito ? ', ' : ''}
+      {l.sito && <a href={`https://${l.sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline-offset-2 hover:underline">{l.sito}</a>}
+    </>
+  ) : undefined
+  const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
-    <Foglio titolo={l.nome || l.telefono} chiudi={esci}>
-      {(l.azienda || l.sito) && (
-        <p className="-mt-2 text-[15px] text-tenue">
-          {l.azienda}{l.azienda && l.sito ? ', ' : ''}
-          {l.sito && <a href={`https://${l.sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline-offset-2 hover:underline">{l.sito}</a>}
-        </p>
-      )}
-
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-ok-segno text-[13px] font-semibold text-white hover:bg-ok-testo"><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
-        {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-bordo bg-white text-[13px] font-semibold text-inchiostro hover:border-tenue"><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
-        {l.email && <a href={`mailto:${l.email}`} className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-bordo bg-white text-[13px] font-semibold text-inchiostro hover:border-tenue"><Icona nome="mail" className="h-5 w-5" />Email</a>}
+    <Foglio titolo={l.nome || l.telefono} sotto={sotto} chiudi={esci}>
+      <div className="grid grid-cols-3 gap-2">
+        {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-ok-segno text-white hover:bg-ok-testo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
+        {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
+        {l.email && <a href={`mailto:${l.email}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="mail" className="h-5 w-5" />Email</a>}
       </div>
 
-      <Etichetta>Stato</Etichetta>
-      <Scelte valori={STATI} scelto={l.stato} toni={TONO} cambia={(s) => salva({ stato: s })} />
+      <Sezione titolo="Stato">
+        <Griglia valori={STATI} scelto={l.stato} toni={SCELTO} punti={PUNTO} cambia={(s) => salva({ stato: s })} />
+      </Sezione>
 
       {l.stato === 'Perso' && (
-        <>
-          <Etichetta>Perché</Etichetta>
-          <Scelte valori={PERSO} scelto={l.perso} cambia={(p) => salva({ perso: p })} />
-        </>
+        <Sezione titolo="Perché si è perso">
+          <Griglia valori={PERSO} scelto={l.perso} cambia={(p) => salva({ perso: p })} />
+        </Sezione>
       )}
 
-      <Etichetta>{titoloData}</Etichetta>
-      <input type="datetime-local" value={perInput(l.data)} aria-label={titoloData}
-             onChange={(e) => { if (e.target.value) salva({ data: new Date(e.target.value).toISOString() }) }}
-             className="min-h-12 w-full rounded-xl border border-bordo bg-white px-3 text-[16px] font-semibold text-inchiostro focus:border-blu-scuro focus:outline-none" />
-      {!chiuso(l) && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {scorciatoie().map((s) => (
-            <button key={s.nome} type="button" onClick={() => salva({ data: s.d.toISOString() })}
-                    className="min-h-10 rounded-full bg-velo px-3 text-[13.5px] font-semibold text-inchiostro hover:bg-bordo">{s.nome}</button>
-          ))}
-        </div>
-      )}
+      <Sezione titolo={titoloData}>
+        {/* la riga si tocca e si apre il calendario del telefono: niente campo che esce dai bordi */}
+        <label className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] bg-velo px-3 hover:bg-bordo">
+          <Icona nome="oggi" className="h-5 w-5 shrink-0 text-inchiostro" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15.5px] font-semibold text-inchiostro">{l.data ? giornoOra(l.data) : 'Scegli giorno e ora'}</span>
+            {q.testo && !chiuso(l) && gruppo(l) === 'Adesso' && <span className={`block text-[13px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-tenue'}`}>{q.testo}</span>}
+          </span>
+          <span className="shrink-0 text-[13.5px] font-semibold text-blu-scuro">Cambia</span>
+          <input type="datetime-local" value={perInput(l.data)} aria-label={titoloData}
+                 onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* il telefono lo apre da solo */ } }}
+                 onChange={(e) => { if (e.target.value) salva({ data: new Date(e.target.value).toISOString() }) }}
+                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+        </label>
+        {!chiuso(l) && (
+          <div className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+            {scorciatoie().map((s) => (
+              <button key={s.nome} type="button" onClick={() => salva({ data: s.d.toISOString() })}
+                      className="min-h-9 shrink-0 rounded-[10px] border border-bordo bg-white px-3 text-[13.5px] font-semibold text-inchiostro transition-colors duration-150 hover:border-tenue">{s.nome}</button>
+            ))}
+          </div>
+        )}
+      </Sezione>
 
-      <Etichetta>Chi lo segue</Etichetta>
-      <Scelte valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
+      <Sezione titolo="Chi lo segue">
+        <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
+      </Sezione>
 
-      <Etichetta>Nota</Etichetta>
-      <textarea value={nota} onChange={(e) => scriviNota(e.target.value)} rows={3} aria-label="Nota"
-                placeholder="Scrivi qui, si salva da sola"
-                className="w-full resize-y rounded-xl border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
+      <Sezione titolo="Nota">
+        <textarea value={nota} onChange={(e) => scriviNota(e.target.value)} rows={3} aria-label="Nota"
+                  placeholder="Si salva da sola"
+                  className="w-full resize-y rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
+      </Sezione>
 
       {(l.problema || l.partenze || l.telefono || l.email || l.da_dove) && (
-        <dl className="mt-5 space-y-2.5 rounded-xl bg-velo px-4 py-3 text-[14.5px]">
-          {l.problema && <div><dt className="font-semibold text-inchiostro">Cosa gli fa perdere tempo</dt><dd className="text-inchiostro">{l.problema}</dd></div>}
-          {l.partenze && <div><dt className="font-semibold text-inchiostro">Partenze in alta stagione</dt><dd className="text-inchiostro">{l.partenze}</dd></div>}
-          {l.telefono && <div><dt className="font-semibold text-inchiostro">Telefono</dt><dd className="select-all text-inchiostro">{l.telefono}</dd></div>}
-          {l.email && <div><dt className="font-semibold text-inchiostro">Email</dt><dd className="select-all break-all text-inchiostro">{l.email}</dd></div>}
-          {l.da_dove && <div><dt className="font-semibold text-inchiostro">Da dove</dt><dd className="text-inchiostro">{l.da_dove}</dd></div>}
-          {l.arrivato && <div><dt className="font-semibold text-inchiostro">Arrivato</dt><dd className="text-inchiostro">{new Date(l.arrivato).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</dd></div>}
-        </dl>
+        <Sezione titolo="Dal modulo">
+          <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
+            {[
+              ['Cosa gli fa perdere tempo', l.problema],
+              ['Partenze in alta stagione', l.partenze],
+              ['Telefono', l.telefono],
+              ['Email', l.email],
+              ['Da dove', l.da_dove],
+              ['Arrivato', l.arrivato ? giornoOra(l.arrivato) : ''],
+            ].filter(([, v]) => v).map(([k, v]) => (
+              <div key={k} className="px-3 py-2.5">
+                <dt className="text-[13px] text-tenue">{k}</dt>
+                <dd className="select-all break-words font-semibold text-inchiostro">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sezione>
       )}
     </Foglio>
   )
 }
 
-const campo = 'mt-1 min-h-12 w-full rounded-xl border border-bordo bg-white px-3 text-[16px] text-inchiostro focus:border-blu-scuro focus:outline-none'
+const campo = 'mt-1 min-h-12 w-full rounded-[10px] border border-bordo bg-white px-3 text-[16px] text-inchiostro focus:border-blu-scuro focus:outline-none'
 
 /** Chi scrive su WhatsApp o chiama senza passare dal modulo: lo metti tu, finisce nel foglio come gli altri. */
 function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi: () => void }) {
@@ -200,13 +266,13 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
           <input value={n.email} onChange={metti('email')} type="email" inputMode="email" autoComplete="off" className={campo} /></label>
         <div>
           <span className="text-[14px] font-semibold text-inchiostro">Da dove</span>
-          <div className="mt-1"><Scelte valori={ORIGINI} scelto={n.da_dove} cambia={(v) => setN({ ...n, da_dove: v })} /></div>
+          <div className="mt-1"><Segmenti valori={ORIGINI} scelto={n.da_dove} cambia={(v) => setN({ ...n, da_dove: v })} /></div>
         </div>
         <label className="block"><span className="text-[14px] font-semibold text-inchiostro">Nota</span>
           <textarea value={n.note} onChange={metti('note')} rows={2} className={`${campo} py-2.5`} /></label>
         {errore && <p role="alert" className="text-[14px] font-semibold text-no-testo">{errore}</p>}
         <button type="submit" disabled={!pronto || invio}
-                className="min-h-12 w-full rounded-xl bg-blu-scuro text-[16px] font-semibold text-white hover:bg-navy disabled:opacity-50">
+                className="min-h-12 w-full rounded-[10px] bg-blu-scuro text-[16px] font-semibold text-white hover:bg-navy disabled:opacity-50">
           {invio ? 'Lo metto nel foglio…' : 'Aggiungi'}
         </button>
       </form>
