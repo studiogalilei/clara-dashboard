@@ -24,6 +24,7 @@ risposto» prepara il PDF «Gestionale Operativo AI - <azienda>» (modello e reg
   python3 scripts/linkedin_desk.py disegno "<scena in inglese>" <out.png> [--dre]   # il disegno a mano (tetto al mese)
   python3 scripts/linkedin_desk.py senza-immagine            # i post automatici gia' scritti senza immagine
   python3 scripts/linkedin_desk.py immagine <id> <file.png>  # attacca l'immagine al post (esce con il post)
+  python3 scripts/linkedin_desk.py documento <id> <file.pdf> "<titolo>"  # attacca il carosello (esce come documento)
   python3 scripts/linkedin_desk.py nota-salva <id> <file.pdf> # carica il PDF e segna la nota «pronta»
   python3 scripts/linkedin_desk.py lead-nuovi [N]             # le persone arrivate dalle liste, da giudicare
   python3 scripts/linkedin_desk.py lead-giudica <id> si|no <voto> "<motivo>" ["<azienda>"]
@@ -129,6 +130,33 @@ def immagine(id_, file_):
     print(f"immagine attaccata: {percorso}")
 
 
+def documento(id_, file_, titolo):
+    """Il carosello (PDF) diventa il media del post: esce su LinkedIn come documento da sfogliare con questo titolo."""
+    r = sb("GET", f"/rest/v1/linkedin_post?id=eq.{id_}&select=autore,foto,versioni,scelta") or []
+    if not r:
+        sys.exit("post non trovato")
+    titolo = (titolo or "").strip()[:100]
+    assert titolo, "serve il titolo del documento"
+    percorso = f"{r[0]['autore']}/auto/{id_}-{int(time.time())}.pdf"
+    req = urllib.request.Request(f"{URL.rstrip('/')}/storage/v1/object/linkedin/{percorso}", method="POST",
+                                 data=open(file_, "rb").read(),
+                                 headers={"Authorization": "Bearer " + CHIAVE, "Content-Type": "application/pdf", "x-upsert": "true"})
+    urllib.request.urlopen(req, timeout=180).read()
+    versioni = r[0].get("versioni") or [{}]
+    i = r[0].get("scelta") or 0
+    versioni[i] = {**(versioni[i] or {}), "documento": titolo}
+    sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{id_}", {"foto": percorso, "versioni": versioni})
+    vecchia = r[0].get("foto")
+    if vecchia and vecchia != percorso:
+        try:
+            urllib.request.urlopen(urllib.request.Request(
+                f"{URL.rstrip('/')}/storage/v1/object/linkedin/{vecchia}", method="DELETE",
+                headers={"Authorization": "Bearer " + CHIAVE}), timeout=30).read()
+        except Exception:
+            pass
+    print(f"carosello attaccato: {percorso} ({titolo})")
+
+
 def errore(id_, perche):
     sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{id_}", {"stato": "errore", "errore": perche[:400]})
 
@@ -141,11 +169,11 @@ def usati():
                              for r in righe if r.get("versioni")} - {""}), ensure_ascii=False))
 
 
-# Dre, 29/11: «1 giorno esperienze, 1 giorno attualita', poi ancora esperienze e poi attualita', e il video il venerdi'
-# come format del venerdi'; cosi' posto tutti i giorni». Lunedi' e mercoledi' una storia dal lavoro col disegno di Dre
-# (esce da sola, Dre la cambia nel Desk se vuole), martedi' e giovedi' l'attualita' con la thumbnail (esce da sola), venerdi'
-# le domande del video (restano bozza: Dre registra, Achille monta, Dre pubblica). Fine settimana niente.
-SETTIMANA = {0: "storia", 1: "attualita", 2: "storia", 3: "attualita", 4: "domande"}
+# Dre, 8/12: «non voglio fare video, voglio tutto automatico, al massimo grafiche belle e uno stile distintivo, basta che
+# cresciamo». Tre post a settimana nello stile «quaderno» (repo contenuti, linkedin-carosello): lunedi' e venerdi' una storia
+# dal lavoro come CAROSELLO (documento PDF), mercoledi' una notizia con un'immagine sola. Tutti escono da soli. Niente piu'
+# domande del video il venerdi'. Prima (29/11): storia lun/mer, attualita' mar/gio, domande ven.
+SETTIMANA = {0: "storia", 2: "attualita", 4: "storia"}
 GIORNI_AUTOMATICI = set(SETTIMANA)
 
 
@@ -459,6 +487,7 @@ if __name__ == "__main__":
      "meme": lambda: meme(a[1], a[2], a[3:]),
      "senza-immagine": lambda: senza_immagine(),
      "immagine": lambda: immagine(a[1], a[2]),
+     "documento": lambda: documento(a[1], a[2], a[3] if len(a) > 3 else ""),
      "nota-salva": lambda: nota_salva(a[1], a[2]),
      "documenti": lambda: documenti(*(a[1:2] or [3])),
      "lead-nuovi": lambda: lead_nuovi(*(a[1:2] or [40])),

@@ -1,5 +1,6 @@
 // PUBBLICA SU LINKEDIN (27/11/2026). Ogni 5 minuti (pg_cron, v127): i post «programmato» arrivati alla loro ora escono
 // sul profilo di chi li firma, con la foto se c'e'. Dre: «colleghiamo i post automatici».
+// Dall'8/12 anche i caroselli: se la «foto» e' un PDF esce come documento da sfogliare.
 // Esce solo cio' che la persona ha in calendario: niente si pubblica senza un'ora scelta o accettata nel Desk.
 // Un post piu' vecchio di 6 ore non esce piu' da solo (se il giro si e' fermato non escono tutti insieme dopo).
 // IN CLOUD: supabase functions deploy linkedin-pubblica --no-verify-jwt   (segreto: PUBBLICA_SEGRETO, uguale al vault)
@@ -36,7 +37,24 @@ Deno.serve(async (req) => {
     try {
       const autore = `urn:li:person:${c.sub}`;
       let media: string | null = null;
-      if (p.foto) {
+      let titolo = "";
+      if (p.foto && p.foto.endsWith(".pdf")) {
+        // il carosello (Dre, 8/12): il PDF esce come documento da sfogliare, con il titolo scelto dalla routine
+        const { data: file } = await db.storage.from("linkedin").download(p.foto);
+        if (!file) throw new Error("carosello non trovato nello storage");
+        const ini = await (await li("/rest/documents?action=initializeUpload", c.token, { method: "POST", body: JSON.stringify({ initializeUploadRequest: { owner: autore } }) })).json();
+        const su = await fetch(ini.value.uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/octet-stream" }, body: await file.arrayBuffer() });
+        if (!su.ok) throw new Error(`carosello non caricato: ${su.status}`);
+        media = ini.value.document;
+        // LinkedIn lavora il PDF qualche secondo: si pubblica solo quando e' pronto
+        for (let i = 0; i < 15; i++) {
+          const st = await (await li(`/rest/documents/${encodeURIComponent(media!)}`, c.token)).json();
+          if (st.status === "AVAILABLE") break;
+          if (st.status === "PROCESSING_FAILED") throw new Error("LinkedIn non ha accettato il carosello");
+          await new Promise((ok) => setTimeout(ok, 2000));
+        }
+        titolo = String((p.versioni ?? [])[p.scelta ?? 0]?.documento ?? "Studio Galilei").slice(0, 100);
+      } else if (p.foto) {
         const { data: file } = await db.storage.from("linkedin").download(p.foto);
         if (file) {
           const ini = await (await li("/rest/images?action=initializeUpload", c.token, { method: "POST", body: JSON.stringify({ initializeUploadRequest: { owner: autore } }) })).json();
@@ -48,7 +66,7 @@ Deno.serve(async (req) => {
         author: autore, commentary: pulisci(testo), visibility: "PUBLIC",
         distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
         lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false,
-        ...(media ? { content: { media: { id: media } } } : {}),
+        ...(media ? { content: { media: titolo ? { id: media, title: titolo } : { id: media } } } : {}),
       };
       const r = await li("/rest/posts", c.token, { method: "POST", body: JSON.stringify(corpo) });
       if (!r.ok) throw new Error(`LinkedIn ${r.status}: ${(await r.text()).slice(0, 200)}`);
