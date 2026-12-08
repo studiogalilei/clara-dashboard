@@ -33,7 +33,7 @@ export default function Login() {
       <div className="w-full max-w-sm rounded-2xl border border-bordo bg-white p-6">
         <img src={`${import.meta.env.BASE_URL}sg-simbolo.svg`} alt="" className="mb-3 h-10 w-10 object-contain" />
         <h1 className="text-[22px] font-black text-navy">Studio Galilei</h1>
-        <p className="mb-5 text-[12px] font-bold uppercase tracking-[0.14em] text-navy/70">LinkedIn Desk</p>
+        <p className="mb-5 text-[12px] font-bold uppercase tracking-[0.14em] text-navy/70">Desk</p>
         <button onClick={() => void google()} disabled={busy}
                 className="flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full bg-blu-scuro text-[15px] font-bold text-white hover:bg-navy disabled:opacity-50">
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#fff" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-22 0-1.3-.2-2.7-.5-4z"/></svg>
