@@ -80,19 +80,14 @@ export function gruppo(l: Lead, ora = new Date()): Gruppo {
   return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : 'Più avanti'
 }
 
-/** «15:00», o per chi aspetta da tempo «da 2 giorni». */
+/** «15:00», o «7/12, 15:00» per quello rimasto indietro da un altro giorno. */
 export function quando(l: Lead, ora = new Date()): { testo: string; ritardo: boolean } {
   if (!l.data) return { testo: '', ritardo: false }
   const d = new Date(l.data)
   const hhmm = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
   const g = gruppo(l, ora)
-  if (g === 'Adesso') {
-    const ore = (ora.getTime() - d.getTime()) / 3_600_000
-    if (ore < 1) return { testo: `alle ${hhmm}`, ritardo: false }
-    if (ore < 24) return { testo: `da ${Math.floor(ore)} ${Math.floor(ore) === 1 ? 'ora' : 'ore'}`, ritardo: ore >= 4 }
-    const giorni = Math.floor(ore / 24)
-    return { testo: `da ${giorni} ${giorni === 1 ? 'giorno' : 'giorni'}`, ritardo: true }
-  }
+  // rimasto indietro: sta in Oggi, con l'ora (e il giorno, se non e' di oggi), senza allarmi
+  if (g === 'Adesso' && d.toDateString() !== ora.toDateString()) return { testo: `${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}, ${hhmm}`, ritardo: false }
   // il giorno sta gia' nel titolo del gruppo («giovedì 10/12»): sulla carta basta l'ora
   return { testo: hhmm, ritardo: false }
 }

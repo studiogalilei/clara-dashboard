@@ -11,42 +11,36 @@ import {
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
-// Un colore per stato, sempre con la parola accanto: verde pieno = c'e' da fare un gesto adesso.
+// 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso».
+const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
+const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
 const TONO: Record<Stato, string> = {
-  'Da chiamare': 'bg-ok-segno text-white',
-  'Non risponde': 'bg-giallo-fondo text-giallo-testo border border-giallo-bordo',
-  'Call di analisi': 'bg-noi-fondo text-noi-testo border border-noi-bordo',
-  'Call con programmatore': 'bg-opp-fondo text-opp-testo border border-opp-bordo',
-  'Proposta inviata': 'bg-attesa-fondo text-attesa-testo border border-attesa-bordo',
-  'Vinto': 'bg-ok-fondo text-ok-testo border border-ok-bordo',
-  'Perso': 'bg-velo text-tenue border border-bordo',
+  'Da chiamare': VERDE, 'Non risponde': ROSSO, 'Call di analisi': VERDE, 'Call con programmatore': VERDE,
+  'Proposta inviata': VERDE, 'Vinto': VERDE, 'Perso': ROSSO,
 }
 // nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
+const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
+const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
 const SCELTO: Record<Stato, string> = {
-  'Da chiamare': 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo',
-  'Non risponde': 'bg-giallo-fondo text-giallo-testo ring-1 ring-giallo-bordo',
-  'Call di analisi': 'bg-noi-fondo text-noi-testo ring-1 ring-noi-bordo',
-  'Call con programmatore': 'bg-opp-fondo text-opp-testo ring-1 ring-opp-bordo',
-  'Proposta inviata': 'bg-attesa-fondo text-attesa-testo ring-1 ring-attesa-bordo',
-  'Vinto': 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo',
-  'Perso': 'bg-velo text-inchiostro ring-1 ring-bordo',
+  'Da chiamare': SCELTO_VERDE, 'Non risponde': SCELTO_ROSSO, 'Call di analisi': SCELTO_VERDE, 'Call con programmatore': SCELTO_VERDE,
+  'Proposta inviata': SCELTO_VERDE, 'Vinto': SCELTO_VERDE, 'Perso': SCELTO_ROSSO,
 }
 const PUNTO: Record<Stato, string> = {
-  'Da chiamare': 'bg-ok-segno', 'Non risponde': 'bg-giallo-segno', 'Call di analisi': 'bg-noi-segno',
-  'Call con programmatore': 'bg-opp-segno', 'Proposta inviata': 'bg-attesa-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-spento',
+  'Da chiamare': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Call di analisi': 'bg-ok-segno',
+  'Call con programmatore': 'bg-ok-segno', 'Proposta inviata': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-no-segno',
 }
-// 9/12, Dre: Adesso e Oggi restano cosi'; dal giorno dopo ogni giorno ha il suo titolo con la data, come su Google Calendar
-// («giovedì 10/12», «martedì 19/01»). Domani in arancione, i giorni dopo in blu.
+
+// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. Oggi verde, domani blu, i giorni dopo gialli,
+// ognuno col suo titolo con la data come su Google Calendar («giovedì 10/12», «martedì 19/01»).
 type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
 function fascia(l: LeadT, ora = new Date()): Fascia {
   const g = gruppo(l, ora)
-  if (g === 'Adesso') return { chiave: 'adesso', titolo: 'Adesso', colore: 'bg-[#c8281c]', ordine: 0 }
-  if (g === 'Oggi') return { chiave: 'oggi', titolo: 'Oggi', colore: 'bg-[#15803d]', ordine: 1 }
-  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento', ordine: Infinity }
+  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: 'Oggi', colore: 'bg-[#15803d] !text-white', ordine: 0 }
+  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento !text-white', ordine: Infinity }
   const d = new Date(l.data)
   const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
-  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-[#c2410c]' : 'bg-blu-scuro', ordine: giorno.getTime() }
+  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-blu-scuro !text-white' : 'bg-giallo-segno !text-inchiostro', ordine: giorno.getTime() }
 }
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
@@ -169,7 +163,6 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
   const call = l.stato === 'Call di analisi' || l.stato === 'Call con programmatore'
   const titoloData = call ? 'Quando è la call' : l.stato === 'Proposta inviata' ? 'Quando lo risenti' : chiuso(l) ? 'Data' : 'Quando lo senti'
-  const q = quando(l)
   const sotto = (l.azienda || l.sito) ? (
     <>
       {l.azienda}{l.azienda && l.sito ? ', ' : ''}
@@ -201,7 +194,6 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
           <Icona nome="oggi" className="h-5 w-5 shrink-0 text-inchiostro" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15.5px] font-semibold text-inchiostro">{l.data ? giornoOra(l.data) : 'Scegli giorno e ora'}</span>
-            {q.testo && !chiuso(l) && gruppo(l) === 'Adesso' && <span className={`block text-[13px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-tenue'}`}>{q.testo}</span>}
           </span>
           <span className="shrink-0 text-[13.5px] font-semibold text-blu-scuro">Cambia</span>
           <input type="datetime-local" value={perInput(l.data)} aria-label={titoloData}
@@ -382,7 +374,7 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
               : gruppi.map(({ f, righe }) => (
                 <section key={f.chiave} className="mb-6">
                   <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                    <span className={`rounded-full px-3 py-1 !text-white ${f.colore}`}>{f.titolo}</span>
+                    <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
                     <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
                   </h2>
                   <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
