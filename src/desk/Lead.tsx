@@ -36,7 +36,7 @@ const PUNTO: Record<Stato, string> = {
 type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
 function fascia(l: LeadT, ora = new Date()): Fascia {
   const g = gruppo(l, ora)
-  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: 'Oggi', colore: 'bg-[#15803d] !text-white', ordine: 0 }
+  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, colore: 'bg-[#15803d] !text-white', ordine: 0 }
   if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento !text-white', ordine: Infinity }
   const d = new Date(l.data)
   const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
