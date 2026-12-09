@@ -13,9 +13,11 @@ Deno.test("chiamata: 10 minuti prima, all'ora, e com'è andata 30 minuti dopo", 
   assertEquals(avvisiDovuti([lead("Da chiamare")], a(20)), []);
 });
 Deno.test("call: niente prima (lo fa il calendario), com'è andata 30 minuti dopo la fine", () => {
-  assertEquals(avvisiDovuti([lead("Call di analisi")], a(-10)), []);
-  assertEquals(avvisiDovuti([lead("Call di analisi")], a(30)), []);
-  assertEquals(avvisiDovuti([lead("Call di analisi")], a(90)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-10)).map((x) => x.titolo), ["Manda il video 1 a Luca"]);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(30)), []);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(75)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
+  assertEquals(avvisiDovuti([lead("Call offerta")], a(-3000)).map((x) => x.titolo), ["Manda il video 2 a Luca"]);
+  assertEquals(avvisiDovuti([lead("Call offerta")], a(90)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
 });
 Deno.test("chiusi, senza data e arretrati vecchi: niente", () => {
   assertEquals(avvisiDovuti([lead("Vinto")], a(0)), []);
@@ -30,4 +32,12 @@ Deno.test("il nome", () => {
   assertEquals(chiamalo(lead("x", "", "Private Driver Service di Gianluca Fazzino", "Private Driver Service Di Gianluca Fazzino")), "Private Driver Service");
   assertEquals(chiamalo(lead("x", "", "Karambaexperiencetour", "Karamba")), "Karamba");
   assertEquals(chiamalo(lead("x", "", "Graziella Duveau", "Artissimo Italia")), "Graziella");
+});
+
+Deno.test("offerte e follow-up", () => {
+  assertEquals(avvisiDovuti([lead("Offerte da preparare")], a(-10)), []);
+  assertEquals(avvisiDovuti([lead("Offerte da preparare")], a(1)).map((x) => x.titolo), ["Offerte per Luca: scadono adesso"]);
+  assertEquals(avvisiDovuti([lead("Offerte da preparare")], a(30)), []);
+  assertEquals(avvisiDovuti([lead("Follow-up")], a(-10)).map((x) => x.titolo), ["Tra 10 minuti: ricontatta Luca"]);
+  assertEquals(avvisiDovuti([lead("Follow-up")], a(0)).map((x) => x.titolo), ["Ricontatta Luca"]);
 });

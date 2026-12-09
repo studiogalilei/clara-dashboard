@@ -8,7 +8,7 @@ import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import {
-  CHI, ORIGINI, PERSO, STATI, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
+  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
@@ -16,19 +16,19 @@ import {
 const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
 const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
 const TONO: Record<Stato, string> = {
-  'Da chiamare': VERDE, 'Non risponde': ROSSO, 'Call di analisi': VERDE, 'Call con programmatore': VERDE,
-  'Proposta inviata': VERDE, 'Vinto': VERDE, 'Perso': ROSSO,
+  'Da chiamare': VERDE, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
+  'Follow-up': VERDE, 'Vinto': VERDE, 'Non risponde': ROSSO, 'Perso': ROSSO,
 }
 // nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
 const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
 const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
 const SCELTO: Record<Stato, string> = {
-  'Da chiamare': SCELTO_VERDE, 'Non risponde': SCELTO_ROSSO, 'Call di analisi': SCELTO_VERDE, 'Call con programmatore': SCELTO_VERDE,
-  'Proposta inviata': SCELTO_VERDE, 'Vinto': SCELTO_VERDE, 'Perso': SCELTO_ROSSO,
+  'Da chiamare': SCELTO_VERDE, 'Call conoscitiva': SCELTO_VERDE, 'Offerte da preparare': SCELTO_VERDE, 'Call offerta': SCELTO_VERDE,
+  'Follow-up': SCELTO_VERDE, 'Vinto': SCELTO_VERDE, 'Non risponde': SCELTO_ROSSO, 'Perso': SCELTO_ROSSO,
 }
 const PUNTO: Record<Stato, string> = {
-  'Da chiamare': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Call di analisi': 'bg-ok-segno',
-  'Call con programmatore': 'bg-ok-segno', 'Proposta inviata': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-no-segno',
+  'Da chiamare': 'bg-ok-segno', 'Call conoscitiva': 'bg-ok-segno', 'Offerte da preparare': 'bg-ok-segno', 'Call offerta': 'bg-ok-segno',
+  'Follow-up': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Perso': 'bg-no-segno',
 }
 
 // 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. Oggi verde, domani blu, i giorni dopo gialli,
@@ -171,8 +171,10 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
   const t = useRef(0)
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
-  const call = l.stato === 'Call di analisi' || l.stato === 'Call con programmatore'
-  const titoloData = call ? 'Quando è la call' : l.stato === 'Proposta inviata' ? 'Quando lo risenti' : chiuso(l) ? 'Data' : 'Quando lo senti'
+  const call = l.stato === 'Call conoscitiva' || l.stato === 'Call offerta'
+  const titoloData = call ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
+  // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
+  const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
   const sotto = (l.azienda || l.sito) ? (
     <>
       {l.azienda}{l.azienda && l.sito ? ', ' : ''}
@@ -189,7 +191,7 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
       </div>
 
       <Sezione titolo="Stato">
-        <Griglia valori={STATI} destra={['Non risponde', 'Perso']} scelto={l.stato} toni={SCELTO} punti={PUNTO} cambia={(s) => salva({ stato: s })} />
+        <Griglia valori={STATI} destra={USCITE} scelto={l.stato} toni={SCELTO} punti={PUNTO} cambia={scegli} />
       </Sezione>
 
       {l.stato === 'Perso' && (

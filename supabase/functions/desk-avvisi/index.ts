@@ -63,20 +63,23 @@ Deno.serve(async (req) => {
   const dovuti = avvisiDovuti(d.lead as LeadFoglio[], new Date());
   let mandati = 0;
   for (const a of dovuti) {
-    // prima si segna, poi si manda: se due giri si sovrappongono, solo uno vince la riga
-    const { data: nuova } = await db.from("desk_avvisi").upsert({ chiave: a.chiave }, { onConflict: "chiave", ignoreDuplicates: true }).select("chiave");
-    if (!nuova?.length) continue;
     // a chi va: chi e' segnato in desk_persone riceve i suoi lead; i lead di Dre vanno a tutti gli altri telefoni
     const { data: persone } = await db.from("desk_persone").select("email, chi");
     const loro = (persone ?? []).filter((p) => p.chi === a.chi).map((p) => p.email);
     const altri = (persone ?? []).filter((p) => p.chi !== a.chi).map((p) => p.email);
+    if (a.chi !== "Dre" && !loro.length) continue;
     let q = db.from("desk_push").select("endpoint, p256dh, auth, email");
-    if (a.chi !== "Dre") { if (!loro.length) continue; q = q.in("email", loro); }
+    if (a.chi !== "Dre") q = q.in("email", loro);
     const { data: tutti } = await q;
-    const telefoni = a.chi === "Dre" ? (tutti ?? []).filter((t) => loro.includes(t.email) || !altri.includes(t.email)) : tutti;
-    for (const t of telefoni ?? []) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave })) mandati++;
+    const telefoni = a.chi === "Dre" ? (tutti ?? []).filter((t) => loro.includes(t.email) || !altri.includes(t.email)) : (tutti ?? []);
+    // nessun telefono attivo: l'avviso resta da mandare (il video arriva appena le notifiche si attivano)
+    if (!telefoni.length) continue;
+    // prima si segna, poi si manda: se due giri si sovrappongono, solo uno vince la riga
+    const { data: nuova } = await db.from("desk_avvisi").upsert({ chiave: a.chiave }, { onConflict: "chiave", ignoreDuplicates: true }).select("chiave");
+    if (!nuova?.length) continue;
+    for (const t of telefoni) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave })) mandati++;
   }
-  // la memoria degli avvisi oltre i 3 giorni non serve
-  await db.from("desk_avvisi").delete().lt("inviato_il", new Date(Date.now() - 3 * 86_400_000).toISOString());
+  // la memoria degli avvisi oltre i 120 giorni non serve (il video si ricorda finche' la call e' lontana)
+  await db.from("desk_avvisi").delete().lt("inviato_il", new Date(Date.now() - 120 * 86_400_000).toISOString());
   return rispondi({ ok: true, dovuti: dovuti.length, mandati });
 });

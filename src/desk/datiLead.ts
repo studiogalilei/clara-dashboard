@@ -3,9 +3,12 @@
 // Ogni risposta del foglio e' la lista intera, gia' in ordine: il Desk la mostra cosi' com'e'.
 import { demo, supabase } from '../lib/supabase'
 
-export const STATI = ['Da chiamare', 'Non risponde', 'Call di analisi', 'Call con programmatore', 'Proposta inviata', 'Vinto', 'Perso'] as const
+// 9/12, Dre: gli stati sono i passi del funnel Touris (contatto, call conoscitiva, 48 ore per le due offerte, call offerta,
+// follow-up per chi non firma). Non risponde e Perso sono le uscite.
+export const STATI = ['Da chiamare', 'Call conoscitiva', 'Offerte da preparare', 'Call offerta', 'Follow-up', 'Vinto', 'Non risponde', 'Perso'] as const
+export const USCITE = ['Non risponde', 'Perso'] as const
 export const CHI = ['Dre', 'Carlo', 'Giacomo'] as const
-export const PERSO = ['Prezzo', 'Non è il momento', 'Ha già un gestionale', 'Troppo piccolo', 'Mai risposto', 'Altro'] as const
+export const PERSO = ['Prezzo', 'Non è il momento', 'Ha già un gestionale', 'Troppo piccolo', 'Mai risposto', 'Non qualificato', 'Altro'] as const
 export const ORIGINI = ['LinkedIn', 'WhatsApp', 'Telefono', 'Passaparola', 'Altro'] as const
 
 export type Stato = typeof STATI[number]
@@ -110,9 +113,9 @@ const finto = (id: string, nome: string, azienda: string, stato: Stato, data: st
 let DEMO: Lead[] = [
   finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours())),
   finto('b@esempio.it', 'Laura Esempio con un nome molto lungo', 'Tour Operator Esempio Srl con ragione sociale lunga', 'Non risponde', alle(-2, 10), { note: 'Richiamare dopo le 17.' }),
-  finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call di analisi', alle(0, 23, 30), { calendario: true, chi: 'Dre' }),
-  finto('d@esempio.it', 'Anna Esempio', 'Esempio Travel', 'Call con programmatore', alle(1, 11), { chi: 'Carlo' }),
-  finto('e@esempio.it', 'Luca Esempio', 'Esempio Gite', 'Proposta inviata', alle(4, 9, 30), { chi: 'Giacomo' }),
+  finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call conoscitiva', alle(0, 23, 30), { calendario: true, chi: 'Dre' }),
+  finto('d@esempio.it', 'Anna Esempio', 'Esempio Travel', 'Call offerta', alle(1, 11), { chi: 'Carlo' }),
+  finto('e@esempio.it', 'Luca Esempio', 'Esempio Gite', 'Follow-up', alle(4, 9, 30), { chi: 'Giacomo' }),
   finto('tel:393330000001', 'Giorgio Esempio', '', 'Da chiamare', '', { email: '', da_dove: 'WhatsApp' }),
   finto('f@esempio.it', 'Sara Esempio', 'Esempio Tour', 'Vinto', alle(-5, 10)),
   finto('g@esempio.it', 'Marta Esempio', 'Esempio Viaggi 2', 'Perso', alle(-6, 10), { perso: 'Prezzo' }),
