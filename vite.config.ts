@@ -16,7 +16,7 @@ export default defineConfig({
       // 21/10 sera (Dre: «la cosa delle due alternative non c'e' in app sul telefono»): il service worker nuovo
       // prende il posto del vecchio appena scaricato (skipWaiting, clientsClaim); l'app ricarica da sola quando
       // e' ferma, se no mostra «Nuova versione: tocca per aggiornare» (src/Aggiorna.tsx), cosi' sul telefono non resta la versione vecchia fino al giorno dopo.
-      workbox: { skipWaiting: true, clientsClaim: true, globIgnores: ['**/brand/**', '**/lab/**'] },
+      workbox: { skipWaiting: true, clientsClaim: true, globIgnores: ['**/brand/**', '**/lab/**'], importScripts: ['push-sw.js'] },
       // LA WEB APP SUL TELEFONO: l'icona sulla Home apre il Desk sui lead (8/12; prima sui post).
       manifest: {
         id: './',

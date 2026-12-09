@@ -1,0 +1,82 @@
+// LE NOTIFICHE DEL DESK (9/12/2026). Dre: «calendar e' solo per i meeting»; le cose da fare avvisano dal Desk.
+// Ogni 5 minuti il database sveglia questa funzione (pg_cron, schema_v131): legge i lead dal foglio, trova gli avvisi
+// dovuti (avvisi.ts) e li manda come notifiche web ai telefoni di chi segue il lead (tabella desk_persone: chi -> email;
+// desk_push: i telefoni che hanno detto si'). desk_avvisi ricorda cosa e' gia' partito, cosi' niente arriva due volte.
+//
+// IN CLOUD: supabase functions deploy desk-avvisi --no-verify-jwt
+// segreti: TOURIS_SHEET_URL (gia' c'e'); le chiavi VAPID stanno nella tabella desk_segreti (solo il servizio la legge)
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+import { avvisiDovuti, type LeadFoglio } from "./avvisi.ts";
+
+const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Content-Type": "application/json",
+};
+const rispondi = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS });
+
+type Telefono = { endpoint: string; p256dh: string; auth: string };
+// manda a un telefono; se il telefono non c'e' piu' (permesso tolto, app tolta) lo si dimentica
+// deno-lint-ignore no-explicit-any
+async function manda(db: any, t: Telefono, corpo: { titolo: string; testo: string; tag: string }): Promise<boolean> {
+  try {
+    await webpush.sendNotification({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } }, JSON.stringify(corpo), { TTL: 1800 });
+    return true;
+  } catch (e) {
+    const stato = (e as { statusCode?: number }).statusCode;
+    if (stato === 404 || stato === 410) await db.from("desk_push").delete().eq("endpoint", t.endpoint);
+    else console.error("push", stato, String(e));
+    return false;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: segreti } = await db.from("desk_segreti").select("nome, valore");
+  const s = Object.fromEntries((segreti ?? []).map((x) => [x.nome, x.valore]));
+  if (!s.vapid_pubblica || !s.vapid_privata) return rispondi({ ok: false, perche: "mancano le chiavi VAPID" }, 500);
+  webpush.setVapidDetails("mailto:info@studiogalilei.com", s.vapid_pubblica, s.vapid_privata);
+
+  // la prova: appena una persona attiva le notifiche dal Desk le arriva subito una notifica vera
+  const corpo = await req.json().catch(() => ({})) as { prova?: boolean };
+  if (corpo.prova) {
+    const utente = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    });
+    const { data: { user } } = await utente.auth.getUser();
+    if (!user?.email?.toLowerCase().endsWith("@studiogalilei.com")) return rispondi({ ok: false, perche: "solo il team" }, 403);
+    const { data: telefoni } = await db.from("desk_push").select("endpoint, p256dh, auth").eq("user_id", user.id);
+    let mandati = 0;
+    for (const t of telefoni ?? []) if (await manda(db, t, { titolo: "Le notifiche del Desk funzionano", testo: "Ti avviso prima delle chiamate e ti chiedo com'è andata dopo.", tag: "prova" })) mandati++;
+    return rispondi({ ok: mandati > 0, mandati });
+  }
+
+  if (!FOGLIO) return rispondi({ ok: false, perche: "manca TOURIS_SHEET_URL" }, 500);
+
+  const r = await fetch(FOGLIO, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ azione: "lista" }), signal: AbortSignal.timeout(25000) });
+  const d = await r.json();
+  if (!d.ok) return rispondi({ ok: false, perche: "il foglio non risponde" }, 502);
+
+  const dovuti = avvisiDovuti(d.lead as LeadFoglio[], new Date());
+  let mandati = 0;
+  for (const a of dovuti) {
+    // prima si segna, poi si manda: se due giri si sovrappongono, solo uno vince la riga
+    const { data: nuova } = await db.from("desk_avvisi").upsert({ chiave: a.chiave }, { onConflict: "chiave", ignoreDuplicates: true }).select("chiave");
+    if (!nuova?.length) continue;
+    // a chi va: chi e' segnato in desk_persone riceve i suoi lead; i lead di Dre vanno a tutti gli altri telefoni
+    const { data: persone } = await db.from("desk_persone").select("email, chi");
+    const loro = (persone ?? []).filter((p) => p.chi === a.chi).map((p) => p.email);
+    const altri = (persone ?? []).filter((p) => p.chi !== a.chi).map((p) => p.email);
+    let q = db.from("desk_push").select("endpoint, p256dh, auth, email");
+    if (a.chi !== "Dre") { if (!loro.length) continue; q = q.in("email", loro); }
+    const { data: tutti } = await q;
+    const telefoni = a.chi === "Dre" ? (tutti ?? []).filter((t) => loro.includes(t.email) || !altri.includes(t.email)) : tutti;
+    for (const t of telefoni ?? []) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave })) mandati++;
+  }
+  // la memoria degli avvisi oltre i 3 giorni non serve
+  await db.from("desk_avvisi").delete().lt("inviato_il", new Date(Date.now() - 3 * 86_400_000).toISOString());
+  return rispondi({ ok: true, dovuti: dovuti.length, mandati });
+});

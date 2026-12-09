@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
+import Notifiche from './Notifiche'
 import {
   CHI, ORIGINI, PERSO, STATI, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -363,6 +364,7 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
         </button>}
       </div>
 
+      {!chiusi && <Notifiche avvisa={(testo) => mostra({ testo })} />}
       {!chiusi && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
