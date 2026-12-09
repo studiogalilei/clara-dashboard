@@ -29,9 +29,9 @@ alter table public.desk_avvisi enable row level security;
 create table if not exists public.desk_segreti (nome text primary key, valore text not null);
 alter table public.desk_segreti enable row level security;
 
--- ogni 5 minuti
+-- ogni minuto (ogni 5 l'avviso arrivava fino a 4 minuti in ritardo)
 select cron.unschedule(jobid) from cron.job where jobname = 'desk_avvisi';
-select cron.schedule('desk_avvisi', '*/5 * * * *', $$
+select cron.schedule('desk_avvisi', '* * * * *', $$
   select net.http_post(
     url := 'https://tqssfcuzezlczfceqsmk.supabase.co/functions/v1/desk-avvisi',
     headers := jsonb_build_object('Content-Type', 'application/json'),
