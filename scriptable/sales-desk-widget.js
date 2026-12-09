@@ -1,6 +1,5 @@
 // Sales Desk, il widget per il blocco schermo e la Home (Scriptable, 9/12/2026).
 // Mostra la prossima cosa da fare di oggi dal Desk. La CHIAVE e' personale: ognuno ha la sua (tabella desk_widget).
-// Si copia dal Desk (riquadro «Widget sul blocco schermo»), con la chiave gia' dentro.
 const CHIAVE = "METTI_QUI_LA_CHIAVE"
 const BASE = "https://tqssfcuzezlczfceqsmk.supabase.co"
 const URL_DATI = BASE + "/functions/v1/desk-widget?t=" + CHIAVE
@@ -16,7 +15,7 @@ async function dati() {
     r.timeoutInterval = 25
     const d = await r.loadJSON()
     if (d.ok) { fm.writeString(copia, JSON.stringify(d)); return d }
-    perche = "chiave non valida, ricopia lo script dal Desk"
+    perche = "la chiave non va"
   } catch (e) { perche = String(e) }
   // senza rete resta l'ultima lista letta
   return fm.fileExists(copia) ? JSON.parse(fm.readString(copia)) : null
