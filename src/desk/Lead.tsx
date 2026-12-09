@@ -118,10 +118,10 @@ function Griglia<T extends string>({ valori, scelto, cambia, toni, punti }: {
 /** Tre voci in fila, come un interruttore: per chi lo segue. Toccare quella scelta la toglie. */
 function Segmenti<T extends string>({ valori, scelto, cambia }: { valori: readonly T[]; scelto: string; cambia: (v: T) => void }) {
   return (
-    <div className="grid rounded-[12px] bg-velo p-1" style={{ gridTemplateColumns: `repeat(${valori.length}, minmax(0, 1fr))` }}>
+    <div className="flex flex-wrap gap-2">
       {valori.map((v) => (
         <button key={v} type="button" aria-pressed={v === scelto} onClick={() => cambia(v)}
-                className={`min-h-10 rounded-[9px] text-[14.5px] font-semibold transition-colors duration-150 ${v === scelto ? 'bg-white text-navy shadow-[var(--shadow-carta)]' : 'text-inchiostro hover:bg-white/60'}`}>
+                className={`min-h-10 rounded-full px-4 text-[14.5px] font-semibold transition-colors duration-150 ${v === scelto ? 'bg-navy text-white' : 'bg-velo text-inchiostro hover:bg-bordo'}`}>
           {v}
         </button>
       ))}
@@ -315,13 +315,12 @@ function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
   )
 }
 
-export default function Lead() {
+export default function Lead({ chiusi }: { chiusi: boolean }) {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
   const { mostra, vista } = useAvviso()
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
-  const [chiusi, setChiusi] = useState(false)
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
 
@@ -356,23 +355,14 @@ export default function Lead() {
   return (
     <div className="mx-auto max-w-2xl pb-10">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="font-titolo text-[28px] font-extrabold text-navy">Lead</h1>
-        <button type="button" onClick={() => setNuovo(true)}
+        <h1 className="font-titolo text-[28px] font-extrabold text-navy">{chiusi ? 'Vinti e persi' : 'Da seguire'}</h1>
+        {!chiusi && <button type="button" onClick={() => setNuovo(true)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blu-scuro px-4 text-[14px] font-semibold text-white hover:bg-navy">
           <Icona nome="piu" className="h-[18px] w-[18px]" /> Nuovo
-        </button>
+        </button>}
       </div>
 
-      <LinkCalendario avvisa={(testo) => mostra({ testo })} />
-
-      <div role="tablist" aria-label="Quali lead" className="mb-5 inline-flex rounded-xl bg-white p-1 shadow-[var(--shadow-carta)]">
-        {[{ k: false, n: 'Da seguire', c: aperti.length }, { k: true, n: 'Vinti e persi', c: finiti.length }].map((x) => (
-          <button key={x.n} type="button" role="tab" aria-selected={chiusi === x.k} onClick={() => setChiusi(x.k)}
-                  className={`min-h-10 rounded-lg px-3.5 text-[14px] font-semibold ${chiusi === x.k ? 'bg-navy text-white' : 'text-inchiostro hover:bg-velo'}`}>
-            {x.n} <span className={chiusi === x.k ? 'text-white/80' : 'text-tenue'}>{x.c}</span>
-          </button>
-        ))}
-      </div>
+      {!chiusi && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />

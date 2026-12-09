@@ -6,7 +6,7 @@ import { demo, supabase } from '../lib/supabase'
 export const STATI = ['Da chiamare', 'Non risponde', 'Call di analisi', 'Call con programmatore', 'Proposta inviata', 'Vinto', 'Perso'] as const
 export const CHI = ['Dre', 'Carlo', 'Giacomo'] as const
 export const PERSO = ['Prezzo', 'Non è il momento', 'Ha già un gestionale', 'Troppo piccolo', 'Mai risposto', 'Altro'] as const
-export const ORIGINI = ['WhatsApp', 'Telefono', 'Passaparola', 'Altro'] as const
+export const ORIGINI = ['LinkedIn', 'WhatsApp', 'Telefono', 'Passaparola', 'Altro'] as const
 
 export type Stato = typeof STATI[number]
 

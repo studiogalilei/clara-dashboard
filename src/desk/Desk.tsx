@@ -5,6 +5,7 @@
 // 8/12: prima zona i Lead della landing Touris (il foglio condiviso con Carlo e Giacomo), da gestire dal telefono.
 // 8/12, Dre: «il desk mi servira' solo per gestire i lead Meta»: nel menu c'e' solo Lead. Persone (il funnel con
 // Expandi, trial scaduto) e' tolta; i post automatici continuano a uscire da soli e si vedono ancora a #/d/post.
+// 9/12, Dre: tre voci con l'icona, sul telefono in una barra in basso: Da seguire, Vinti e persi, LinkedIn (i post).
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
@@ -13,14 +14,17 @@ import { Icona, type NomeIcona } from '../ui/pezzi'
 import Linkedin from './Linkedin'
 import Lead from './Lead'
 
-type Voce = 'lead' | 'post'
+type Voce = 'lead' | 'chiusi' | 'linkedin'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
-  { voce: 'lead', nome: 'Lead', icona: 'telefono' },
+  { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
+  { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
+  { voce: 'linkedin', nome: 'LinkedIn', icona: 'linkedin' },
 ]
 
 function leggi(): Voce {
   const h = window.location.hash
-  if (/^#\/d\/(post|linkedin)/.test(h)) return 'post'
+  if (/^#\/d\/(post|linkedin)/.test(h)) return 'linkedin'
+  if (/^#\/d\/chiusi/.test(h)) return 'chiusi'
   return 'lead'
 }
 
@@ -63,9 +67,25 @@ export default function Desk() {
         <button type="button" onClick={() => void supabase.auth.signOut()} className="mt-auto min-h-11 rounded-xl px-3.5 text-left text-[13px] font-semibold text-white/70 hover:text-white">Esci</button>
       </nav>
 
-      <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'post' ? <Linkedin /> : <Lead />}
+      <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
+        {voce === 'linkedin' ? <Linkedin /> : <Lead chiusi={voce === 'chiusi'} />}
       </main>
+
+      <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-40 border-t border-bordo bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <ul className="mx-auto flex max-w-md">
+          {VOCI.map((v) => (
+            <li key={v.voce} className="flex-1">
+              <a href={`#/d/${v.voce}`} aria-current={voce === v.voce ? 'page' : undefined}
+                 className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors duration-150 ${voce === v.voce ? 'text-blu-scuro' : 'text-spento'}`}>
+                <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150 ${voce === v.voce ? 'bg-noi-fondo' : ''}`}>
+                  <Icona nome={v.icona} className="h-[22px] w-[22px]" />
+                </span>
+                {v.nome}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
     </div>
   )
