@@ -1,19 +1,23 @@
 // Sales Desk, il widget per il blocco schermo e la Home (Scriptable, 9/12/2026).
 // Mostra la prossima cosa da fare di oggi dal Desk. La CHIAVE e' personale: ognuno ha la sua (tabella desk_widget).
+// Si copia dal Desk (riquadro «Widget sul blocco schermo»), con la chiave gia' dentro.
 const CHIAVE = "METTI_QUI_LA_CHIAVE"
-const URL_DATI = "https://tqssfcuzezlczfceqsmk.supabase.co/functions/v1/desk-widget?t=" + CHIAVE
+const BASE = "https://tqssfcuzezlczfceqsmk.supabase.co"
+const URL_DATI = BASE + "/functions/v1/desk-widget?t=" + CHIAVE
 const DESK = "https://www.studiogalilei.com/desk#/d/lead"
 
 const fm = FileManager.local()
 const copia = fm.joinPath(fm.documentsDirectory(), "sales-desk-ultimo.json")
 
+let perche = ""
 async function dati() {
   try {
     const r = new Request(URL_DATI)
     r.timeoutInterval = 25
     const d = await r.loadJSON()
     if (d.ok) { fm.writeString(copia, JSON.stringify(d)); return d }
-  } catch (e) {}
+    perche = "chiave non valida, ricopia lo script dal Desk"
+  } catch (e) { perche = String(e) }
   // senza rete resta l'ultima lista letta
   return fm.fileExists(copia) ? JSON.parse(fm.readString(copia)) : null
 }
@@ -94,7 +98,7 @@ if (config.runsInWidget || config.runsInAccessoryWidget) {
 } else {
   // aperto a mano: la lista di oggi
   const tab = new UITable(); tab.showSeparators = true
-  const testaR = new UITableRow(); testaR.isHeader = true; testaR.addText(d ? `Oggi, ${d.oggi.length}` : "Il Desk non risponde"); tab.addRow(testaR)
+  const testaR = new UITableRow(); testaR.isHeader = true; testaR.addText(d ? `Oggi, ${d.oggi.length}` : "Il Desk non risponde", d ? "" : perche); tab.addRow(testaR)
   for (const v of d ? d.oggi : []) {
     const r = new UITableRow(); r.height = 56
     const c = r.addText(`${v.indietro ? "Indietro, " : ""}${v.ora}  ${v.cosa}`, v.azienda); c.titleFont = Font.semiboldSystemFont(16)
