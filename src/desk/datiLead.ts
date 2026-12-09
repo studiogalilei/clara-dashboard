@@ -80,7 +80,7 @@ export function gruppo(l: Lead, ora = new Date()): Gruppo {
   return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : 'Più avanti'
 }
 
-/** «15:00», «gio 10/12, 16:00», o per chi aspetta da tempo «da 2 giorni». */
+/** «15:00», o per chi aspetta da tempo «da 2 giorni». */
 export function quando(l: Lead, ora = new Date()): { testo: string; ritardo: boolean } {
   if (!l.data) return { testo: '', ritardo: false }
   const d = new Date(l.data)
@@ -93,9 +93,8 @@ export function quando(l: Lead, ora = new Date()): { testo: string; ritardo: boo
     const giorni = Math.floor(ore / 24)
     return { testo: `da ${giorni} ${giorni === 1 ? 'giorno' : 'giorni'}`, ritardo: true }
   }
-  if (g === 'Oggi' || g === 'Domani') return { testo: hhmm, ritardo: false }
-  const giorno = d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'numeric' })
-  return { testo: `${giorno}, ${hhmm}`, ritardo: false }
+  // il giorno sta gia' nel titolo del gruppo («giovedì 10/12»): sulla carta basta l'ora
+  return { testo: hhmm, ritardo: false }
 }
 
 /** Per l'input type=datetime-local: «2026-12-10T16:00» nell'ora di chi guarda. */

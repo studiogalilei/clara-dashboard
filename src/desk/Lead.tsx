@@ -8,7 +8,7 @@ import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import {
   CHI, ORIGINI, PERSO, STATI, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
-  type Campi, type Gruppo, type Lead as LeadT, type Nuovo, type Stato,
+  type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
 // Un colore per stato, sempre con la parola accanto: verde pieno = c'e' da fare un gesto adesso.
@@ -35,14 +35,18 @@ const PUNTO: Record<Stato, string> = {
   'Da chiamare': 'bg-ok-segno', 'Non risponde': 'bg-giallo-segno', 'Call di analisi': 'bg-noi-segno',
   'Call con programmatore': 'bg-opp-segno', 'Proposta inviata': 'bg-attesa-segno', 'Vinto': 'bg-ok-segno', 'Perso': 'bg-spento',
 }
-const ORDINE_GRUPPI: Gruppo[] = ['Adesso', 'Oggi', 'Domani', 'Più avanti', 'Senza data']
-// Un colore per giorno, a semaforo: rosso è già ora, verde oggi, arancione domani, blu più avanti.
-const COLORE_GRUPPO: Record<Gruppo, string> = {
-  'Adesso': 'bg-[#c8281c]',
-  'Oggi': 'bg-[#15803d]',
-  'Domani': 'bg-[#c2410c]',
-  'Più avanti': 'bg-blu-scuro',
-  'Senza data': 'bg-spento',
+// 9/12, Dre: Adesso e Oggi restano cosi'; dal giorno dopo ogni giorno ha il suo titolo con la data, come su Google Calendar
+// («giovedì 10/12», «martedì 19/01»). Domani in arancione, i giorni dopo in blu.
+type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
+function fascia(l: LeadT, ora = new Date()): Fascia {
+  const g = gruppo(l, ora)
+  if (g === 'Adesso') return { chiave: 'adesso', titolo: 'Adesso', colore: 'bg-[#c8281c]', ordine: 0 }
+  if (g === 'Oggi') return { chiave: 'oggi', titolo: 'Oggi', colore: 'bg-[#15803d]', ordine: 1 }
+  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento', ordine: Infinity }
+  const d = new Date(l.data)
+  const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
+  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-[#c2410c]' : 'bg-blu-scuro', ordine: giorno.getTime() }
 }
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
@@ -350,7 +354,12 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
 
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  const gruppi = ORDINE_GRUPPI.map((g) => ({ g, righe: aperti.filter((l) => gruppo(l) === g) })).filter((x) => x.righe.length)
+  const gruppi = [...aperti.reduce((m, l) => {
+    const f = fascia(l)
+    const x = m.get(f.chiave) ?? { f, righe: [] as LeadT[] }
+    x.righe.push(l)
+    return m.set(f.chiave, x)
+  }, new Map<string, { f: Fascia; righe: LeadT[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
 
   return (
     <div className="mx-auto max-w-2xl pb-10">
@@ -370,10 +379,10 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
             ? (finiti.length ? <ul className="space-y-2.5">{finiti.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
-              : gruppi.map(({ g, righe }) => (
-                <section key={g} className="mb-6">
+              : gruppi.map(({ f, righe }) => (
+                <section key={f.chiave} className="mb-6">
                   <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                    <span className={`rounded-full px-3 py-1 !text-white ${COLORE_GRUPPO[g]}`}>{g}</span>
+                    <span className={`rounded-full px-3 py-1 !text-white ${f.colore}`}>{f.titolo}</span>
                     <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
                   </h2>
                   <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
