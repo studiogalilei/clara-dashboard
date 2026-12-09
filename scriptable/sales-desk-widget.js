@@ -35,7 +35,7 @@ function testo(stack, t, size, peso, opacita) {
   x.font = peso === "bold" ? Font.boldSystemFont(size) : peso === "semibold" ? Font.semiboldSystemFont(size) : Font.systemFont(size)
   if (opacita) x.textOpacity = opacita
   x.lineLimit = 1
-  x.minimumScaleFactor = 0.8
+  x.minimumScaleFactor = 0.75
   return x
 }
 
@@ -59,9 +59,9 @@ function bloccoSchermo(w, d) {
   testa.addSpacer(4)
   testo(testa, !d ? "Desk" : quante ? `Desk, oggi ${quante}` : "Desk, oggi niente", 13, "semibold")
   if (!p) { testo(w, "Nessun lead in attesa", 14, "semibold"); return }
-  testo(w, `${p.titolo} ${p.v.cosa}`, 15, "bold")
-  const resto = quante === 2 ? "e un'altra" : quante > 2 ? `e altre ${quante - 1}` : ""
-  testo(w, p.v.azienda && resto ? `${p.v.azienda}, ${resto}` : (p.v.azienda || resto), 13, "regular", 0.85)
+  // 9/12, Dre: il nome si tagliava. Cosa fare sulla riga grande, ora e azienda sotto
+  testo(w, p.v.cosa, 15, "bold")
+  testo(w, p.v.azienda ? `${p.titolo}, ${p.v.azienda}` : p.titolo, 13, "regular", 0.85)
 }
 
 function home(w, d) {
