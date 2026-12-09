@@ -296,7 +296,7 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
   )
 }
 
-// Il link di Cal.com da mandare ai lead: un tocco e lo copi.
+// Il link di Cal.com: un tocco sul riquadro apre le disponibilità, il bottone lo copia.
 const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
 
 function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
@@ -309,14 +309,18 @@ function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
     window.setTimeout(() => setCopiato(false), 2000)
   }
   return (
-    <div className="mb-5 flex items-center gap-3 rounded-xl bg-white p-3 pl-4 shadow-[var(--shadow-carta)]">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="oggi" className="h-5 w-5" /></span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold text-navy">Link per prenotare la call</p>
-        <p className="truncate text-[13px] text-tenue">cal.com/studiogalilei/chiamata-conoscitiva</p>
-      </div>
+    <div className="mb-5 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
+      <a href={LINK_CAL} target="_blank" rel="noopener noreferrer" aria-label="Apri le disponibilità per la call"
+         className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-1 pl-2 transition-colors duration-150 hover:bg-velo focus-visible:outline-2 focus-visible:outline-blu-scuro">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="oggi" className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-navy">Link della call</span>
+          <span className="block truncate text-[13px] text-tenue">Vedi le disponibilità</span>
+        </span>
+        <Icona nome="esterno" className="h-4 w-4 shrink-0 text-tenue" />
+      </a>
       <button type="button" onClick={() => { void copia() }} aria-label="Copia il link per prenotare la call"
-              className={`inline-flex min-h-11 w-[116px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors duration-150 ${copiato ? 'bg-ok-fondo text-ok-testo' : 'bg-velo text-navy hover:bg-bordo'}`}>
+              className={`inline-flex min-h-11 w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors duration-150 ${copiato ? 'bg-ok-fondo text-ok-testo' : 'bg-velo text-navy hover:bg-bordo'}`}>
         <Icona nome={copiato ? 'ok' : 'copia'} className="h-[18px] w-[18px]" /> {copiato ? 'Copiato' : 'Copia'}
       </button>
     </div>
