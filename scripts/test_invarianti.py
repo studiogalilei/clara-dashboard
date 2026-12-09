@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Le regole del LinkedIn Desk che si difendono da sole (27/11/2026). Girano nel cancello `controlla` a ogni push.
 
-1. La settimana (Dre, 29/11): lunedi' e mercoledi' storia, martedi' e giovedi' attualita', venerdi' le domande del video
-   (non esce mai da solo), venerdi' e fine settimana liberi.
+1. La settimana (Dre, 8/12): lunedi' e venerdi' storia, mercoledi' attualita'. Dal 9/12 niente video (Dre: «lasciamo
+   stare la questione dei video, teniamo solo i post»): nessuna domanda del video, nessun copy_video.
 2. Lo script della routine non pubblica mai su LinkedIn e non manda mail: suggerisce e scrive bozze. Dal 27/11 (Dre:
    «colleghiamo i post automatici») pubblica solo la funzione linkedin-pubblica, e solo i post «programmato» arrivati
    alla loro ora, mai piu' vecchi di 6 ore.
@@ -23,12 +23,13 @@ import linkedin_desk  # noqa: E402
 
 errori = []
 
-if linkedin_desk.SETTIMANA != {0: "storia", 1: "attualita", 2: "storia", 3: "attualita", 4: "domande"}:
-    errori.append("la settimana deve essere: lun e mer storia, mar e gio attualita', ven le domande del video")
-if 'riga["richiesta"] = "copy_video"' not in (QUI / "linkedin_desk.py").read_text():
-    errori.append("il sabato deve chiedere le domande del video (copy_video), che restano bozza")
-if 'v.get("framework") == "Copy video"' not in (QUI / "linkedin_desk.py").read_text():
-    errori.append("i copioni video devono restare bozza: non escono mai da soli")
+if linkedin_desk.SETTIMANA != {0: "storia", 2: "attualita", 4: "storia"}:
+    errori.append("la settimana deve essere: lun e ven storia, mer attualita' (Dre, 8/12)")
+if "copy_video" in (QUI / "linkedin_desk.py").read_text() or "Copy video" in (QUI / "linkedin_desk.py").read_text():
+    errori.append("niente piu' domande del video (Dre, 9/12: solo post)")
+for f in RADICE.glob("src/desk/*.ts*"):
+    if "copy_video" in f.read_text() or "Copy video" in f.read_text():
+        errori.append(f"niente piu' domande del video nel Desk: {f.name}")
 
 script = (QUI / "linkedin_desk.py").read_text()
 for vietato in ("api.linkedin.com", "ugcPosts", "/rest/posts", "smtp", "gmail.googleapis"):
@@ -43,12 +44,6 @@ for f in list(RADICE.glob("src/**/*.ts*")) + list(QUI.glob("*.py")) + list(RADIC
 pubblica = (RADICE / "supabase/functions/linkedin-pubblica/index.ts").read_text()
 if '.eq("stato", "programmato")' not in pubblica or "6 * 3600000" not in pubblica:
     errori.append("linkedin-pubblica deve pubblicare solo i post programmato, arrivati alla loro ora e non piu' vecchi di 6 ore")
-
-if 'rivedere = any(v.get("framework") == "Copy video" for v in versioni)' not in script:
-    errori.append("solo le domande del video restano bozza: le storie escono da sole (Dre, 29/11: niente approvazioni)")
-
-if 'domande del video senza video: riproposte' not in script:
-    errori.append("le domande del video senza video devono tornare il venerdi' dopo (Dre, 29/11)")
 
 if errori:
     print("INVARIANTI ROTTI:\n  " + "\n  ".join(errori))

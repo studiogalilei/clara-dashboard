@@ -130,7 +130,7 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
     const guarda = async () => {
       const p = await leggiUno(bozza).catch(() => null)
       if (!vivo || !p) return
-      if (p.stato === 'bozza' && p.versioni?.[0]?.testo) { setTesto(p.versioni[0].testo); setLavoro(false); avvisa(p.versioni[0].framework === 'Copy video' ? 'Ecco le domande del video. Puoi ancora cambiarle.' : 'Ecco la versione migliorata. Puoi ancora cambiarla.') }
+      if (p.stato === 'bozza' && p.versioni?.[0]?.testo) { setTesto(p.versioni[0].testo); setLavoro(false); avvisa('Ecco la versione migliorata. Puoi ancora cambiarla.') }
       if (p.stato === 'errore') { setLavoro(false); avvisa(p.errore || 'Non sono riuscito a migliorarlo.') }
     }
     void guarda()
@@ -138,13 +138,12 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
     return () => { vivo = false; window.clearInterval(t) }
   }, [bozza, lavoro, avvisa])
 
-  const [video, setVideo] = useState(false)
-  const ottimizza = async (copione = false) => {
-    d.ferma(); setLavoro(true); setVideo(copione)
+  const ottimizza = async () => {
+    d.ferma(); setLavoro(true)
     try {
       const percorso = foto ? await caricaFoto(foto) : null
       if (bozza) await scarta(bozza)
-      setBozza(await nuovoPost(testo, percorso, true, copione))
+      setBozza(await nuovoPost(testo, percorso, true))
     } catch (e) { setLavoro(false); avvisa(e instanceof Error ? e.message : 'Non sono riuscito a mandarlo.') }
   }
 
@@ -179,7 +178,7 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
         </div>
       )}
       {d.problema && <p className="mt-1 text-[14px] font-semibold text-no-testo">{d.problema}</p>}
-      {lavoro && <p className="mt-1 flex items-center gap-2 text-[14px] font-semibold text-blu-scuro"><span className="h-2 w-2 animate-pulse rounded-full bg-blu-scuro motion-reduce:animate-none" /> {video ? 'Preparo le domande del video' : 'Lo sto migliorando'}, ci vuole qualche minuto. Puoi chiudere l’app.</p>}
+      {lavoro && <p className="mt-1 flex items-center gap-2 text-[14px] font-semibold text-blu-scuro"><span className="h-2 w-2 animate-pulse rounded-full bg-blu-scuro motion-reduce:animate-none" /> Lo sto migliorando, ci vuole qualche minuto. Puoi chiudere l’app.</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-bordo pt-3">
         <button type="button" onClick={() => input.current?.click()} aria-label="Aggiungi una foto" disabled={lavoro}
@@ -190,9 +189,8 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
           {d.ascolto ? <span className="h-4 w-4 animate-pulse rounded-sm bg-white motion-reduce:animate-none" /> : <Svg d={MICROFONO} />}
         </button>
         <span className="flex-1" />
-        {/* su telefono i tre bottoni vanno su una riga loro: in una sola non ci stanno */}
+        {/* su telefono i bottoni vanno su una riga loro */}
         <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-          <Bottone tipo="piatto" className="whitespace-nowrap" onClick={() => void ottimizza(true)} disabled={!pieno || lavoro || d.ascolto}>Domande</Bottone>
           <Bottone onClick={() => void ottimizza()} disabled={!pieno || lavoro || d.ascolto}><Svg d={STELLINE} className="h-4 w-4" /> Ottimizza</Bottone>
           <Bottone tipo="primo" onClick={() => setQuando(true)} disabled={!pieno || lavoro || d.ascolto}>Programma</Bottone>
         </div>
@@ -204,8 +202,6 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
 
 /** Un post del calendario, aperto: testo che si salva da solo, foto, ora, togli. */
 function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void; rifai: () => void; avvisa: (t: string) => void }) {
-  // 29/11: le domande del video (Dre risponde in camera, il montaggio toglie le pause e ne esce un discorso unico); non escono mai da sole
-  const video = p.versioni?.[p.scelta ?? 0]?.framework === 'Copy video'
   const [testo, setTesto] = useState(p.testo ?? p.versioni?.[p.scelta ?? 0]?.testo ?? '')
   const salva = useRef(0)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -223,16 +219,10 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
   const titolo = p.uscita_il ? new Date(p.uscita_il).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Post'
   return (
     <Foglio titolo={titolo.charAt(0).toUpperCase() + titolo.slice(1)} chiudi={() => { window.clearTimeout(salva.current); void salvaTesto(p.id, p.scelta ?? 0, testo).then(rifai); chiudi() }}>
-      {video && (
-        <div className="mb-3 rounded-xl bg-noi-fondo px-4 py-3 text-[14px] text-noi-testo">
-          <p className="font-semibold">Domande per il video.</p>
-          <p className="mt-1">Leggile una alla volta e rispondi in camera, con 2 secondi di pausa tra una risposta e l'altra. Da qui non esce niente: il video lo monto io e lo pubblichi tu.</p>
-        </div>
-      )}
       {p.foto && <FotoPost percorso={p.foto} className="mb-3 aspect-[3/2] w-full rounded-xl bg-white object-contain" />}
       <textarea ref={area} value={testo} onChange={(e) => cambia(e.target.value)} rows={4} aria-label="Testo del post"
                 className="w-full resize-none overflow-hidden rounded-xl border border-bordo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro focus:border-blu-scuro focus:outline-none" />
-      {!video && <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {p.uscita_il && p.stato !== 'pubblicato' && (
           <label className="flex min-h-11 items-center gap-2 rounded-full border border-bordo px-4 text-[14px] font-semibold text-inchiostro">
             Esce alle <input type="time" defaultValue={ora(p.uscita_il)} onBlur={(e) => void nuovaOra(e.target.value)} className="bg-transparent text-[16px] font-bold focus:outline-none" />
@@ -241,7 +231,7 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
         <Bottone onClick={() => input.current?.click()}><Svg d={CAMERA} className="h-4 w-4" /> {p.foto ? 'Cambia foto' : 'Aggiungi foto'}</Bottone>
         {p.foto && <Bottone tipo="piatto" onClick={() => void nuovaFoto(null)}>Togli foto</Bottone>}
         <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void nuovaFoto(f); e.target.value = '' }} />
-      </div>}
+      </div>
       <button type="button" onClick={() => void scarta(p.id).then(() => { avvisa('Tolto dal calendario.'); rifai(); chiudi() })}
               className="mt-3 min-h-11 px-1 text-[14px] font-semibold text-no-testo">Togli il post</button>
     </Foglio>
@@ -269,8 +259,7 @@ function Giorno({ giorno, p, apri }: { giorno: Date; p: Post | undefined; apri: 
                   <span className={`block flex-1 overflow-hidden whitespace-pre-line px-4 pt-3 text-[15px] font-normal leading-relaxed text-inchiostro/90 ${p.foto ? 'line-clamp-[9]' : 'line-clamp-[15]'}`}>{testo}</span>
                   <span className="flex items-center justify-between px-4 py-3 text-[14px] font-semibold text-blu-scuro">
                     Leggi e modifica
-                    {p.versioni?.[p.scelta ?? 0]?.framework === 'Copy video' ? <span className="rounded-full bg-noi-fondo px-2 py-0.5 text-[12px] text-noi-testo">domande video</span>
-                      : p.stato === 'bozza' ? <span className="rounded-full bg-attesa-fondo px-2 py-0.5 text-[12px] text-attesa-testo">da rivedere</span>
+                    {p.stato === 'bozza' ? <span className="rounded-full bg-attesa-fondo px-2 py-0.5 text-[12px] text-attesa-testo">da rivedere</span>
                       : p.origine === 'mio' && <span className="rounded-full bg-noi-fondo px-2 py-0.5 text-[12px] text-noi-testo">tuo</span>}
                   </span>
                 </>

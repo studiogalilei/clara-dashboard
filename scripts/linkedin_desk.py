@@ -88,9 +88,8 @@ def salva(id_, file_):
     # un post con il suo giorno e' programmato: esce da solo, la persona puo' cambiarlo fino all'ora.
     # 29/11, Dre: «voglio che sia automatico, non che devo approvare io: le vedo comunque nel Desk e se qualcosa non mi
     # va lo modifico, lo elimino o lo faccio rifare». Anche le storie scritte dal sistema escono da sole.
-    # Restano ferme solo le domande del video: il video lo registra la persona (Dre, 27/11).
-    rivedere = any(v.get("framework") == "Copy video" for v in versioni)
-    stato = "programmato" if r and r[0].get("uscita_il") and not rivedere else "bozza"
+    # Dal 9/12 niente piu' domande del video (Dre: «teniamo solo i post»): ogni post con il suo giorno esce da solo.
+    stato = "programmato" if r and r[0].get("uscita_il") else "bozza"
     sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{id_}",
        {"versioni": versioni, "stato": stato, "richiesta": None, "scelta": 0, "testo": None, "errore": None})
     print(f"salvate {len(versioni)} versioni")
@@ -172,7 +171,7 @@ def usati():
 # Dre, 8/12: «non voglio fare video, voglio tutto automatico, al massimo grafiche belle e uno stile distintivo, basta che
 # cresciamo». Tre post a settimana nello stile «quaderno» (repo contenuti, linkedin-carosello): lunedi' e venerdi' una storia
 # dal lavoro come CAROSELLO (documento PDF), mercoledi' una notizia con un'immagine sola. Tutti escono da soli. Niente piu'
-# domande del video il venerdi'. Prima (29/11): storia lun/mer, attualita' mar/gio, domande ven.
+# domande del video il venerdi' (e dal 9/12 nemmeno il bottone «Domande»: solo post). Prima (29/11): storia lun/mer, attualita' mar/gio, domande ven.
 SETTIMANA = {0: "storia", 2: "attualita", 4: "storia"}
 GIORNI_AUTOMATICI = set(SETTIMANA)
 
@@ -194,20 +193,7 @@ def riempi(giorni=7):
             if g in presi or g.weekday() not in GIORNI_AUTOMATICI:
                 continue
             quando = datetime.datetime.combine(g, datetime.time(h, m), roma)
-            if SETTIMANA[g.weekday()] == "domande":
-                # Dre, 29/11: «se non registro niente quel giorno non esce niente, non muore nessuno; quel copy mi si puo'
-                # ripresentare la settimana dopo». Le domande di un venerdi' passato senza video tornano al venerdi' nuovo.
-                ferme = sb("GET", f"/rest/v1/linkedin_post?autore=eq.{prof['utente']}&origine=eq.auto&stato=eq.bozza"
-                                  f"&uscita_il=lt.{urllib.parse.quote(datetime.datetime.now(roma).isoformat())}"
-                                  "&select=id,versioni&order=uscita_il.desc&limit=5") or []
-                ferma = next((f for f in ferme if any((v or {}).get("framework") == "Copy video" for v in (f.get("versioni") or []))), None)
-                if ferma:
-                    sb("PATCH", f"/rest/v1/linkedin_post?id=eq.{ferma['id']}", {"uscita_il": quando.isoformat()})
-                    print(f"domande del video senza video: riproposte per {g.isoformat()}")
-                    continue
             riga = {"autore": prof["utente"], "origine": "auto", "stato": "da_scrivere", "dettato": "", "uscita_il": quando.isoformat()}
-            if SETTIMANA[g.weekday()] == "domande":
-                riga["richiesta"] = "copy_video"   # solo le domande: Dre registra, Achille monta, Dre pubblica
             sb("POST", "/rest/v1/linkedin_post", riga)
             nuovi += 1
     print(f"post automatici da scrivere: {nuovi}")

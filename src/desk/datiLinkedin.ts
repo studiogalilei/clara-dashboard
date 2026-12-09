@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 export type StatoPost = 'da_scrivere' | 'in_scrittura' | 'bozza' | 'programmato' | 'pubblicato' | 'scartato' | 'errore'
-export type Richiesta = 'piu_corto' | 'piu_ironico' | 'cambia_framework' | 'copy_video'
+export type Richiesta = 'piu_corto' | 'piu_ironico' | 'cambia_framework'
 
 export interface Versione {
   framework: string
@@ -65,9 +65,9 @@ export async function urlFoto(percorso: string): Promise<string | null> {
 }
 
 /** Un post nuovo, ancora senza giorno: con «Ottimizza» lo riscrive la routine, poi si programma. */
-export async function nuovoPost(dettato: string, foto: string | null, ottimizza: boolean, video = false): Promise<string> {
-  // 29/11: «Domande» = la routine prepara le domande del video (Dre risponde in camera, tolte le domande resta un discorso unico), come una bozza
-  const riga: Record<string, string | null> = { dettato: dettato.trim(), foto, origine: 'mio', stato: ottimizza ? 'da_scrivere' : 'bozza', testo: ottimizza ? null : dettato.trim(), richiesta: ottimizza && video ? 'copy_video' : null }
+export async function nuovoPost(dettato: string, foto: string | null, ottimizza: boolean): Promise<string> {
+  // Dre, 9/12: niente piu' video, solo post. Il bottone «Domande» (le domande del video) non c'e' piu'.
+  const riga: Record<string, string | null> = { dettato: dettato.trim(), foto, origine: 'mio', stato: ottimizza ? 'da_scrivere' : 'bozza', testo: ottimizza ? null : dettato.trim(), richiesta: null }
   const { data, error } = await supabase.from('linkedin_post').insert(riga).select('id').single()
   if (error) throw new Error(error.message)
   if (ottimizza) await bussa()
