@@ -8,15 +8,17 @@ self.addEventListener('push', (event) => {
     tag: d.tag || undefined,
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    data: { url: './#/d/lead' },
+    data: { url: '/desk#/d/lead' },
   }))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const url = new URL((event.notification.data && event.notification.data.url) || './#/d/lead', self.registration.scope).href
+  // il Desk si apre da /desk, fuori dallo scope del service worker: si cerca una finestra dello stesso sito
+  const url = new URL((event.notification.data && event.notification.data.url) || '/desk#/d/lead', self.location.origin).href
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((finestre) => {
-    for (const f of finestre) if (f.url.startsWith(self.registration.scope)) { f.navigate(url); return f.focus() }
+    // una finestra del Desk gia' aperta si porta davanti; altrimenti se ne apre una
+    for (const f of finestre) if (/\/(desk|clara)/.test(new URL(f.url).pathname)) return f.focus()
     return self.clients.openWindow(url)
   }))
 })

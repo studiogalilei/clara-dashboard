@@ -24,6 +24,23 @@ function iPhoneFuoriHome(): boolean {
   return ios && !home
 }
 
+// Il Desk si apre da /desk (e la Home da /clara), ma il service worker vive in /clara/: la pagina non e' mai
+// «controllata» e navigator.serviceWorker.ready non arriva mai (9/12, il riquadro non compariva a Dre).
+// Per le notifiche basta la registrazione, non serve che controlli la pagina: la prendiamo direttamente.
+async function registrazione(): Promise<ServiceWorkerRegistration> {
+  const tutte = await navigator.serviceWorker.getRegistrations()
+  const r = tutte.find((x) => (x.active ?? x.waiting ?? x.installing)?.scriptURL.endsWith('/sw.js'))
+    ?? await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+  if (r.active) return r
+  const w = r.installing ?? r.waiting
+  await new Promise<void>((ok) => {
+    if (!w) { ok(); return }
+    w.addEventListener('statechange', () => { if (w.state === 'activated') ok() })
+    window.setTimeout(ok, 8000)
+  })
+  return r
+}
+
 async function salva(sub: PushSubscription): Promise<void> {
   const j = sub.toJSON()
   if (demo) { (window as unknown as { __iscrizione?: unknown }).__iscrizione = j; return }
@@ -43,14 +60,14 @@ export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
     if (iPhoneFuoriHome()) { setStato('home'); return }
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return
     if (Notification.permission === 'denied') { setStato('bloccate'); return }
-    void navigator.serviceWorker.ready.then(async (reg) => {
+    void registrazione().then(async (reg) => {
       const sub = await reg.pushManager.getSubscription()
       if (sub && Notification.permission === 'granted') {
         // gia' attive: si risalva l'indirizzo (puo' cambiare) e il riquadro non si vede
         try { await salva(sub) } catch { /* ci riprova la prossima volta */ }
         setStato('attive')
       } else setStato('da-attivare')
-    })
+    }).catch(() => setStato('da-attivare'))
   }, [])
 
   const attiva = async () => {
@@ -58,7 +75,7 @@ export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
     try {
       const permesso = await Notification.requestPermission()
       if (permesso !== 'granted') { setStato(permesso === 'denied' ? 'bloccate' : 'da-attivare'); return }
-      const reg = await navigator.serviceWorker.ready
+      const reg = await registrazione()
       const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave(VAPID) })
       await salva(sub)
       setStato('attive')
