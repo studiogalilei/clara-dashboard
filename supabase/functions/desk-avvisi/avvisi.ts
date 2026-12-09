@@ -26,6 +26,8 @@ function ora(d: Date): string {
   return d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 }
 
+const minuscola = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
 function azione(stato: string, nome: string): string {
   if (stato === "Non risponde") return `Richiama ${nome}`;
   if (stato === "Proposta inviata") return `Senti ${nome} per la proposta`;
@@ -44,7 +46,7 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
     const base = `${l.id}|${t.toISOString()}`;
     const candidati: Array<{ quando: number; tipo: string; titolo: string; testo: string }> = [];
     if (!CALL.has(l.stato)) {
-      candidati.push({ quando: t.getTime() - 10 * MINUTO, tipo: "prima", titolo: `Tra 10 minuti: ${azione(l.stato, nome).toLowerCase()}`, testo: `Alle ${ora(t)}${dove ? `, ${dove}` : ""}.` });
+      candidati.push({ quando: t.getTime() - 10 * MINUTO, tipo: "prima", titolo: `Tra 10 minuti: ${minuscola(azione(l.stato, nome))}`, testo: `Alle ${ora(t)}${dove ? `, ${dove}` : ""}.` });
       candidati.push({ quando: t.getTime(), tipo: "ora", titolo: azione(l.stato, nome), testo: `Adesso${dove ? `, ${dove}` : ""}.` });
     }
     const fine = t.getTime() + (CALL.has(l.stato) ? 60 : 0) * MINUTO;

@@ -6,7 +6,7 @@ const lead = (stato: string, chi = "", nome = "Luca Soro", azienda = "SARDABUS")
 const a = (min: number) => new Date(new Date(t).getTime() + min * 60_000);
 
 Deno.test("chiamata: 10 minuti prima, all'ora, e com'è andata 30 minuti dopo", () => {
-  assertEquals(avvisiDovuti([lead("Da chiamare")], a(-10)).map((x) => x.titolo), ["Tra 10 minuti: chiama luca"]);
+  assertEquals(avvisiDovuti([lead("Da chiamare")], a(-10)).map((x) => x.titolo), ["Tra 10 minuti: chiama Luca"]);
   assertEquals(avvisiDovuti([lead("Da chiamare")], a(0)).map((x) => x.titolo), ["Chiama Luca"]);
   assertEquals(avvisiDovuti([lead("Non risponde")], a(2)).map((x) => x.titolo), ["Richiama Luca"]);
   assertEquals(avvisiDovuti([lead("Da chiamare")], a(30)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
