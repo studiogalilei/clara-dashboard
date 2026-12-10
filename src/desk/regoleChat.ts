@@ -1,0 +1,110 @@
+// LA CHAT DEL DESK (10/12/2026). Dre: «aggiungimi una parte del menu chiamata Chat, linkata a WhatsApp, con i reminder
+// per me di inviare quelle robe, tutto ready». I messaggi nascono dai lead del foglio, gia' scritti (sempre con il lei):
+// - due ore prima della call di analisi: il video dell'ora di analisi, il link e la conferma;
+// - prima della call offerta: il link e il caso di Cristiano. Dre aveva detto 10 ore prima, ma con una call alle 15
+//   sarebbero le 5 di mattina: la sera prima alle 18, o alle 9 dello stesso giorno se la call e' di pomeriggio;
+// - a chi non risponde: un messaggio per sapere quando richiamarlo.
+// Un tocco apre WhatsApp con il testo pronto. Quali sono partiti lo ricorda la tabella desk_chat (schema_v133).
+// Le stesse regole di orario stanno in supabase/functions/desk-avvisi/avvisi.ts (le notifiche): vanno cambiate insieme.
+import type { Lead } from './datiLead'
+
+export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
+export const VIDEO_CRISTIANO = 'https://youtu.be/tduTLjykB3Y'
+
+export type Tipo = 'video' | 'promemoria' | 'nonrisponde'
+
+export interface Messaggio {
+  chiave: string
+  tipo: Tipo
+  lead: Lead
+  /** da quando va mandato */
+  da: Date
+  /** la call a cui si riferisce (per chi non risponde: nessuna) */
+  call: Date | null
+  cosa: string
+  testo: string
+}
+
+const ORA = 3_600_000
+
+/** Quando mandare il promemoria della call offerta: la sera prima alle 18, o alle 9 dello stesso giorno se la call e' dalle 13 in poi. */
+export function quandoPromemoria(call: Date): Date {
+  const d = new Date(call)
+  if (call.getHours() >= 13) { d.setHours(9, 0, 0, 0); return d }
+  d.setDate(d.getDate() - 1)
+  d.setHours(18, 0, 0, 0)
+  return d
+}
+
+/** «Vincenzo Campanella» -> «Vincenzo». Una parola sola, o il nome uguale all'azienda: niente nome. */
+export function nomeDiBattesimo(l: Lead): string {
+  const p = (l.nome || '').trim().split(/\s+/).filter(Boolean)
+  if (p.length < 2) return ''
+  const a = (l.azienda || '').trim().split(/\s+/)[0] || ''
+  if (a && p[0].toLowerCase() === a.toLowerCase()) return ''
+  return p[0].charAt(0).toUpperCase() + p[0].slice(1).toLowerCase()
+}
+
+const aziendaBreve = (a: string) => (a || '').trim().replace(/\s+di\s+.*$/i, '').trim()
+const hhmm = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+const saluto = (ora: Date, nome: string) => `${ora.getHours() >= 16 ? 'Buonasera' : 'Buongiorno'}${nome ? ` ${nome}` : ''}`
+
+/** «oggi», «domani», o «lunedì 14/12», visto da chi scrive adesso. */
+export function giorno(call: Date, ora: Date): string {
+  const g = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((g(call) - g(ora)) / 86_400_000)
+  if (diff === 0) return 'oggi'
+  if (diff === 1) return 'domani'
+  return `${call.toLocaleDateString('it-IT', { weekday: 'long' })} ${call.getDate()}/${String(call.getMonth() + 1).padStart(2, '0')}`
+}
+
+export function testoVideo(l: Lead, call: Date, ora: Date): string {
+  const link = l.link ? `Il link per collegarsi è questo: ${l.link}` : "Il link per collegarsi è nell'invito che le ho mandato per mail."
+  return `${saluto(ora, nomeDiBattesimo(l))}, ci vediamo ${giorno(call, ora)} alle ${hhmm(call)} per l'ora di analisi. ` +
+    `Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: ${VIDEO_ANALISI}\n\n${link}\n\nMi conferma che ci siamo?`
+}
+
+export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
+  const g = giorno(call, ora)
+  const per = aziendaBreve(l.azienda) || 'voi'
+  const link = l.link ? `Il link è questo: ${l.link}` : "Il link è nell'invito che le ho mandato per mail."
+  const fine = g === 'oggi' ? 'A più tardi.' : g === 'domani' ? 'A domani.' : 'A presto.'
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${g} alle ${hhmm(call)} le presento le due proposte per ${per}. ${link}\n\n` +
+    `Intanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${fine}`
+}
+
+export function testoNonRisponde(l: Lead, ora: Date): string {
+  return `${saluto(ora, nomeDiBattesimo(l))}, sono Dramane di Studio Galilei. L'ho cercata per la richiesta che ha lasciato su Touris. ` +
+    'Quando le è comodo che la richiami?'
+}
+
+/** Tutti i messaggi dei lead: quelli gia' da mandare e quelli che arrivano piu' avanti, in ordine di tempo. */
+export function messaggi(lista: Lead[], ora = new Date()): { adesso: Messaggio[]; dopo: Messaggio[] } {
+  const tutti: Messaggio[] = []
+  for (const l of lista) {
+    const call = l.data ? new Date(l.data) : null
+    if (call && isNaN(call.getTime())) continue
+    if (l.stato === 'Call conoscitiva' && call && call > ora) {
+      tutti.push({ chiave: `${l.id}|video|${call.toISOString()}`, tipo: 'video', lead: l, da: new Date(call.getTime() - 2 * ORA), call,
+        cosa: "Video dell'ora di analisi", testo: testoVideo(l, call, ora) })
+    } else if (l.stato === 'Call offerta' && call && call > ora) {
+      tutti.push({ chiave: `${l.id}|promemoria|${call.toISOString()}`, tipo: 'promemoria', lead: l, da: quandoPromemoria(call), call,
+        cosa: 'Promemoria della call offerta', testo: testoPromemoria(l, call, ora) })
+    } else if (l.stato === 'Non risponde') {
+      tutti.push({ chiave: `${l.id}|nonrisponde`, tipo: 'nonrisponde', lead: l, da: new Date(0), call: null,
+        cosa: 'Non ha risposto alla chiamata', testo: testoNonRisponde(l, ora) })
+    }
+  }
+  tutti.sort((a, b) => a.da.getTime() - b.da.getTime() || (a.call?.getTime() ?? 0) - (b.call?.getTime() ?? 0))
+  return { adesso: tutti.filter((m) => m.da <= ora), dopo: tutti.filter((m) => m.da > ora) }
+}
+
+/** Il numero per wa.me: solo cifre, con il prefisso; un cellulare italiano senza prefisso prende il 39. */
+export function numeroWhatsapp(t: string): string {
+  let n = (t || '').replace(/\D/g, '')
+  if (n.startsWith('00')) n = n.slice(2)
+  if (n.length === 10 && n.startsWith('3')) n = `39${n}`
+  return n
+}
+
+export const apriWhatsapp = (telefono: string, testo: string) => `https://wa.me/${numeroWhatsapp(telefono)}?text=${encodeURIComponent(testo)}`

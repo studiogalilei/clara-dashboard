@@ -20,7 +20,7 @@ const rispondi = (o: unknown, status = 200) => new Response(JSON.stringify(o), {
 type Telefono = { endpoint: string; p256dh: string; auth: string };
 // manda a un telefono; se il telefono non c'e' piu' (permesso tolto, app tolta) lo si dimentica
 // deno-lint-ignore no-explicit-any
-async function manda(db: any, t: Telefono, corpo: { titolo: string; testo: string; tag: string }): Promise<boolean> {
+async function manda(db: any, t: Telefono, corpo: { titolo: string; testo: string; tag: string; url?: string }): Promise<boolean> {
   try {
     await webpush.sendNotification({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } }, JSON.stringify(corpo), { TTL: 1800 });
     return true;
@@ -60,7 +60,12 @@ Deno.serve(async (req) => {
   const d = await r.json();
   if (!d.ok) return rispondi({ ok: false, perche: "il foglio non risponde" }, 502);
 
-  const dovuti = avvisiDovuti(d.lead as LeadFoglio[], new Date());
+  const tuttiDovuti = avvisiDovuti(d.lead as LeadFoglio[], new Date());
+  // un messaggio della Chat gia' segnato come mandato non ha bisogno della notifica
+  const chat = tuttiDovuti.map((a) => a.chat).filter(Boolean) as string[];
+  const { data: giaMandati } = chat.length ? await db.from("desk_chat").select("chiave").in("chiave", chat) : { data: [] };
+  const fatti = new Set((giaMandati ?? []).map((r: { chiave: string }) => r.chiave));
+  const dovuti = tuttiDovuti.filter((a) => !a.chat || !fatti.has(a.chat));
   let mandati = 0;
   for (const a of dovuti) {
     // a chi va: chi e' segnato in desk_persone riceve i suoi lead; i lead di Dre vanno a tutti gli altri telefoni
@@ -77,7 +82,7 @@ Deno.serve(async (req) => {
     // prima si segna, poi si manda: se due giri si sovrappongono, solo uno vince la riga
     const { data: nuova } = await db.from("desk_avvisi").upsert({ chiave: a.chiave }, { onConflict: "chiave", ignoreDuplicates: true }).select("chiave");
     if (!nuova?.length) continue;
-    for (const t of telefoni) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave })) mandati++;
+    for (const t of telefoni) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave, url: a.url })) mandati++;
   }
   // la memoria degli avvisi oltre i 120 giorni non serve (il video si ricorda finche' la call e' lontana)
   await db.from("desk_avvisi").delete().lt("inviato_il", new Date(Date.now() - 120 * 86_400_000).toISOString());

@@ -1,5 +1,5 @@
 // Le notifiche del Desk (9/12/2026): il service worker della PWA le mostra anche ad app chiusa.
-// Arrivano da supabase/functions/desk-avvisi come { titolo, testo, tag }; toccandole si apre il Desk sui lead.
+// Arrivano da supabase/functions/desk-avvisi come { titolo, testo, tag, url }; toccandole si apre il Desk (sulla Chat per i messaggi).
 self.addEventListener('push', (event) => {
   let d = {}
   try { d = event.data ? event.data.json() : {} } catch { d = { titolo: event.data ? event.data.text() : 'Desk' } }
@@ -8,7 +8,7 @@ self.addEventListener('push', (event) => {
     tag: d.tag || undefined,
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    data: { url: '/desk#/d/lead' },
+    data: { url: d.url || '/desk#/d/lead' },
   }))
 })
 

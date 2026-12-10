@@ -1,24 +1,42 @@
 // Quali notifiche del Desk sono da mandare adesso (9/12/2026, Dre).
 // Il calendario e' solo per le call: le cose da fare (chiamare, richiamare, ricontattare) avvisano dal Desk,
 // 10 minuti prima e all'ora segnata. Dopo ogni cosa di Dre, se non l'ha aggiornata, arriva «Com'è andata con Nome?»:
-// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Fissata una call, «Manda il video».
+// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Prima delle call, «Manda il video» e «Manda il promemoria» (10/12: i messaggi stanno nella Chat).
 // Le offerte da preparare avvisano alla scadenza delle 48 ore.
 // 10/12, Dre: un lead appena entrato avvisa subito con «Nuovo lead»: chi e', che azienda, da chiamare.
 // Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
 // «Aggiornata» = la Data e' cambiata: quando Dre segna com'e' andata, la Data va avanti e l'avviso non e' piu' dovuto.
 
 export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null }
-export interface Avviso { chiave: string; chi: string; titolo: string; testo: string }
+export interface Avviso { chiave: string; chi: string; titolo: string; testo: string; chat?: string; url?: string }
 
 // 9/12: gli stati del funnel Touris
 const CALL = new Set(["Call conoscitiva", "Call offerta"]);
 // la call conoscitiva dura 45 minuti, quella dell'offerta un'ora
 const DURATA: Record<string, number> = { "Call conoscitiva": 45, "Call offerta": 60 };
-// il video da mandare su WhatsApp appena la call e' fissata (funnel, passi 03 e 06)
-const VIDEO: Record<string, { n: number; cosa: string }> = {
-  "Call conoscitiva": { n: 1, cosa: "Chi siamo e cosa succede nella call." },
-  "Call offerta": { n: 2, cosa: "Come lavoriamo: metodo, tempi, assistenza, bandi." },
-};
+// 10/12, Dre: i messaggi WhatsApp li prepara la Chat del Desk (src/desk/regoleChat.ts, stesse regole di orario):
+// il video dell'ora di analisi 2 ore prima della call conoscitiva; il promemoria con il caso di Cristiano
+// la sera prima alle 18, o alle 9 dello stesso giorno se la call offerta e' dalle 13 in poi.
+// La notifica dice di mandarlo; se nella Chat e' gia' segnato come mandato (desk_chat, chiave «chat») non parte.
+
+// le ore di Roma, anche se la funzione gira in UTC
+function partiRoma(d: Date) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(d).map((x) => [x.type, Number(x.value)]));
+  return { a: p.year, m: p.month, g: p.day, h: p.hour, min: p.minute };
+}
+/** Il giorno di d (a Roma) spostato di «giorni», alle ore «h» di Roma. */
+function aRoma(d: Date, giorni: number, h: number): Date {
+  const r = partiRoma(d);
+  const ipotesi = new Date(Date.UTC(r.a, r.m - 1, r.g + giorni, h, 0, 0));
+  const vista = partiRoma(ipotesi);
+  const scarto = (Date.UTC(vista.a, vista.m - 1, vista.g, vista.h, vista.min) - ipotesi.getTime());
+  return new Date(ipotesi.getTime() - scarto);
+}
+export function quandoPromemoria(call: Date): Date {
+  return partiRoma(call).h >= 13 ? aRoma(call, 0, 9) : aRoma(call, -1, 18);
+}
+const ORA_MS = 3_600_000;
 const CHIUSI = new Set(["Vinto", "Perso"]);
 const MINUTO = 60_000;
 // un avviso si manda se la sua ora e' passata da meno di cosi' (il giro gira ogni minuto; niente arretrati vecchi)
@@ -73,9 +91,19 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
       if (passato >= 0 && passato < FINESTRA) out.push({ chiave: `${base}|offerte`, chi, titolo: `Offerte per ${nome}: scadono adesso`, testo: "Le due offerte vanno chiuse. Poi fissa la call offerta." });
       continue;
     }
-    // il video: una volta sola per call fissata, finche' la call e' nel futuro
-    const video = VIDEO[l.stato];
-    if (video && t.getTime() > adesso.getTime()) out.push({ chiave: `${l.id}|video${video.n}`, chi, titolo: `Manda il video ${video.n} a ${nome}`, testo: `Su WhatsApp. ${video.cosa}` });
+    // il messaggio della Chat: dal suo momento fino alla call (anche per una call fissata a meno di 2 ore)
+    if (t.getTime() > adesso.getTime() && (l.stato === "Call conoscitiva" || l.stato === "Call offerta")) {
+      const video = l.stato === "Call conoscitiva";
+      const da = video ? t.getTime() - 2 * ORA_MS : quandoPromemoria(t).getTime();
+      const tipo = video ? "video" : "promemoria";
+      if (adesso.getTime() >= da) {
+        out.push({
+          chiave: `${base}|chat-${tipo}`, chat: `${l.id}|${tipo}|${t.toISOString()}`, chi, url: "/desk#/d/chat",
+          titolo: video ? `Manda il video a ${nome}` : `Manda il promemoria a ${nome}`,
+          testo: video ? `Call alle ${ora(t)}. Il messaggio è pronto nella Chat.` : `Call ${partiRoma(t).g === partiRoma(adesso).g ? "oggi" : "domani"} alle ${ora(t)}. Il messaggio è pronto nella Chat.`,
+        });
+      }
+    }
     if (!CALL.has(l.stato)) {
       candidati.push({ quando: t.getTime() - 10 * MINUTO, tipo: "prima", titolo: `Tra 10 minuti: ${minuscola(azione(l.stato, nome))}`, testo: `Alle ${ora(t)}${dove ? `, ${dove}` : ""}.` });
       candidati.push({ quando: t.getTime(), tipo: "ora", titolo: azione(l.stato, nome), testo: `Adesso${dove ? `, ${dove}` : ""}.` });

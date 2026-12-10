@@ -2,6 +2,7 @@
 // il Desk lo legge e lo scrive passando dalla funzione lead-touris (che controlla l'account e tiene la chiave).
 // Ogni risposta del foglio e' la lista intera, gia' in ordine: il Desk la mostra cosi' com'e'.
 import { demo, supabase } from '../lib/supabase'
+import { numeroWhatsapp } from './regoleChat'
 
 // 9/12, Dre: gli stati sono i passi del funnel Touris (contatto, call conoscitiva, 48 ore per le due offerte, call offerta,
 // follow-up per chi non firma). Non risponde e Perso sono le uscite.
@@ -30,6 +31,8 @@ export interface Lead {
   calendario: boolean
   partenze: string
   problema: string
+  /** 10/12: il link per collegarsi alla call fissata (Meet o Cal.com), letto dal calendario; vuoto se non c'e' */
+  link?: string
 }
 
 export interface Campi { stato?: Stato; data?: string; chi?: string; note?: string; perso?: string }
@@ -64,7 +67,7 @@ export const nuovoLead = (n: Nuovo) => chiedi({ azione: 'nuovo', ...n })
 
 export const chiuso = (l: Lead) => l.stato === 'Vinto' || l.stato === 'Perso'
 export const cifre = (t: string) => t.replace(/\D/g, '')
-export const whatsapp = (t: string) => `https://wa.me/${cifre(t)}`
+export const whatsapp = (t: string) => `https://wa.me/${numeroWhatsapp(t)}`
 
 /** Stesso ordine del foglio: per Data, chi non ce l'ha in fondo. */
 export function ordina(lista: Lead[]): Lead[] {
@@ -113,7 +116,8 @@ const finto = (id: string, nome: string, azienda: string, stato: Stato, data: st
 let DEMO: Lead[] = [
   finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours())),
   finto('b@esempio.it', 'Laura Esempio con un nome molto lungo', 'Tour Operator Esempio Srl con ragione sociale lunga', 'Non risponde', alle(-2, 10), { note: 'Richiamare dopo le 17.' }),
-  finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call conoscitiva', alle(0, 23, 30), { calendario: true, chi: 'Dre' }),
+  finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call conoscitiva', new Date(Date.now() + 90 * 60_000).toISOString(), { calendario: true, chi: 'Dre', link: 'https://meet.google.com/abc-defg-hij' }),
+  finto('h@esempio.it', 'Elena Esempio', 'Esempio Escursioni', 'Call conoscitiva', alle(3, 10), { chi: 'Dre', link: 'https://meet.google.com/klm-nopq-rst' }),
   finto('d@esempio.it', 'Anna Esempio', 'Esempio Travel', 'Call offerta', alle(1, 11), { chi: 'Carlo' }),
   finto('e@esempio.it', 'Luca Esempio', 'Esempio Gite', 'Follow-up', alle(4, 9, 30), { chi: 'Giacomo' }),
   finto('tel:393330000001', 'Giorgio Esempio', '', 'Da chiamare', '', { email: '', da_dove: 'WhatsApp' }),
