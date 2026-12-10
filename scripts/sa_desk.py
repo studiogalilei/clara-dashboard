@@ -58,11 +58,11 @@ def _risposta(id_, testo, stato):
 
 
 def foglio(corpo):
-    indirizzo = os.environ.get("TOURIS_SHEET_URL", "")
-    if not indirizzo:
-        sys.exit("manca TOURIS_SHEET_URL nell'ambiente")
-    req = urllib.request.Request(indirizzo, data=corpo.encode("utf-8"), headers={"Content-Type": "text/plain"})
-    with urllib.request.urlopen(req, timeout=60) as f:
+    # passa dalla funzione desk-foglio: l'indirizzo dello script del foglio resta nei segreti di Supabase
+    json.loads(corpo)
+    req = urllib.request.Request(f"{URL.rstrip('/')}/functions/v1/desk-foglio", data=corpo.encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + CHIAVE})
+    with urllib.request.urlopen(req, timeout=70) as f:
         print(f.read().decode("utf-8"))
 
 
