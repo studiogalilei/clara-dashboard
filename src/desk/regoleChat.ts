@@ -109,8 +109,8 @@ export function propostaCall(ora: Date): Date {
 
 export function testoNuovo(l: Lead, ora: Date): string {
   const p = propostaCall(ora)
-  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita, ` +
-    `in cui guardiamo insieme come lavorate oggi e dove si perde tempo. Le andrebbe bene ${giorno(p, ora)} alle ${hhmm(p)}?\n\n` +
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita. ` +
+    `Le andrebbe bene ${giorno(p, ora)} alle ${hhmm(p)}?\n\n` +
     `Se preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: ${LINK_CAL}`
 }
 

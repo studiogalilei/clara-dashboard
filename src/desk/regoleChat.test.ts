@@ -66,7 +66,7 @@ describe('la Chat', () => {
     const l = lead({ stato: 'Da chiamare', arrivato: '2026-12-10T09:00:00+01:00', data: '2026-12-10T09:00:00+01:00' })
     const { adesso } = messaggi([l], new Date('2026-12-10T09:05:00+01:00'))
     expect(adesso.map((m) => [m.chiave, m.tipo])).toEqual([['x@y.it|nuovo', 'nuovo']])
-    expect(adesso[0].testo).toBe("Buongiorno Luca, sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita, in cui guardiamo insieme come lavorate oggi e dove si perde tempo. Le andrebbe bene domani alle 10:00?\n\nSe preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: https://cal.com/studiogalilei/chiamata-conoscitiva")
+    expect(adesso[0].testo).toBe("Buongiorno Luca, sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita. Le andrebbe bene domani alle 10:00?\n\nSe preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: https://cal.com/studiogalilei/chiamata-conoscitiva")
     // il venerdi' pomeriggio propone lunedi' alle 15
     expect(propostaCall(new Date('2026-12-11T16:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T15:00:00+01:00').getTime())
     expect(testoNuovo(l, new Date('2026-12-11T16:00:00+01:00'))).toContain('Le andrebbe bene lunedì 14/12 alle 15:00?')
