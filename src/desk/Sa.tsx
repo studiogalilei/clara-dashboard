@@ -52,6 +52,7 @@ export default function Sa() {
   const [file, setFile] = useState<File[]>([])
   const [invio, setInvio] = useState(false)
   const [sopra, setSopra] = useState(false)
+  const [subito, setSubito] = useState<boolean | null>(null)
   const scelta = useRef<HTMLInputElement>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
   const fondo = useRef<HTMLDivElement>(null)
@@ -75,7 +76,7 @@ export default function Sa() {
     if ((!t && !file.length) || invio) return
     setInvio(true)
     try {
-      await mandaSa(t, file)
+      setSubito(await mandaSa(t, file))
       setTesto(''); setFile([])
       await rifai()
     } catch (e) {
@@ -119,7 +120,7 @@ export default function Sa() {
                 {aspetta && (
                   <li className="flex items-center gap-2 pl-1 text-[13.5px] text-tenue" aria-live="polite">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-blu motion-reduce:animate-none" />
-                    {ultimo.stato === 'in_corso' ? 'Ci sto lavorando.' : 'Ricevuto. Ti rispondo qui tra pochi minuti.'}
+                    {ultimo.stato === 'in_corso' ? 'Ci sto lavorando.' : subito ? 'Ricevuto. Ti rispondo qui tra pochi minuti.' : subito === false ? 'Ricevuto. Ti rispondo qui entro l\'ora.' : 'Ricevuto. Ti rispondo qui appena lo prendo.'}
                   </li>
                 )}
               </ul>

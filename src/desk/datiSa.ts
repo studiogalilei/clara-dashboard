@@ -22,12 +22,13 @@ export async function leggiSa(): Promise<MessaggioSa[]> {
 // nel nome del file restano lettere, numeri, punto, trattino: lo storage non vuole altro
 const pulito = (n: string) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').slice(-80) || 'file'
 
-export async function mandaSa(testo: string, file: File[]): Promise<void> {
+/** Manda il messaggio; torna true se la routine è partita subito (altrimenti aspetta il giro orario). */
+export async function mandaSa(testo: string, file: File[]): Promise<boolean> {
   if (demo) {
     const m: MessaggioSa = { id: crypto.randomUUID(), creato: new Date().toISOString(), da: 'dre', testo, stato: 'nuovo',
       allegati: file.map((f) => ({ nome: f.name, percorso: '', tipo: f.type })) }
     localStorage.setItem(DEMO, JSON.stringify([...demoLeggi(), m]))
-    return
+    return true
   }
   const allegati: Allegato[] = []
   for (const f of file) {
@@ -38,6 +39,11 @@ export async function mandaSa(testo: string, file: File[]): Promise<void> {
   }
   const { error } = await supabase.from('desk_sa').insert({ da: 'dre', testo, allegati })
   if (error) throw new Error('Non ho mandato il messaggio.')
+  // sveglia subito la routine; se non risponde, il messaggio aspetta il giro orario
+  try {
+    const { data } = await supabase.functions.invoke('desk-sa', { body: {} })
+    return !!(data as { subito?: boolean } | null)?.subito
+  } catch { return false }
 }
 
 export async function apriAllegato(a: Allegato): Promise<string | null> {
