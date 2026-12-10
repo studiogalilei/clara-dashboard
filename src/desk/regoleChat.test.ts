@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { messaggi, numeroWhatsapp, quandoPromemoria, testoPromemoria, testoVideo } from './regoleChat'
+import { messaggi, nomeDiBattesimo, numeroWhatsapp, propostaCall, quandoPromemoria, testoNuovo, testoPromemoria, testoVideo } from './regoleChat'
 import type { Lead } from './datiLead'
 
 const lead = (x: Partial<Lead>): Lead => ({
-  id: 'x@y.it', arrivato: '', nome: 'Luca Soro', azienda: 'Sardabus', sito: '', email: 'x@y.it', telefono: '333 123 4567',
+  id: 'x@y.it', arrivato: '', nome: 'Luca Esempio', azienda: 'Esempiobus', sito: '', email: 'x@y.it', telefono: '333 123 4567',
   stato: 'Call conoscitiva', data: '2026-12-14T10:00:00+01:00', chi: '', note: '', perso: '', da_dove: '', calendario: false,
   partenze: '', problema: '', link: 'https://meet.google.com/abc-defg-hij', ...x,
 })
@@ -20,7 +20,7 @@ describe('la Chat', () => {
   })
 
   it('senza link rimanda all\'invito, senza nome non inventa', () => {
-    const t = testoVideo(lead({ link: '', nome: 'Luigi', azienda: 'Luigi' }), new Date('2026-12-11T15:00:00+01:00'), new Date('2026-12-10T17:00:00+01:00'))
+    const t = testoVideo(lead({ link: '', nome: 'Esempiotour', azienda: 'Esempiotour', email: 'info@esempiotour.it' }), new Date('2026-12-11T15:00:00+01:00'), new Date('2026-12-10T17:00:00+01:00'))
     expect(t.startsWith('Buonasera, ci vediamo domani alle 15:00')).toBe(true)
     expect(t).toContain("Il link per collegarsi è nell'invito che le ho mandato per mail.")
   })
@@ -28,15 +28,15 @@ describe('la Chat', () => {
   it('il promemoria della call offerta: la sera prima alle 18, o alle 9 se la call è di pomeriggio', () => {
     expect(quandoPromemoria(new Date('2026-12-15T10:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T18:00:00+01:00').getTime())
     expect(quandoPromemoria(new Date('2026-12-15T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-15T09:00:00+01:00').getTime())
-    const t = testoPromemoria(lead({ stato: 'Call offerta', azienda: 'Private Driver Service Di Gianluca Fazzino', nome: 'Gianluca Fazzino' }),
+    const t = testoPromemoria(lead({ stato: 'Call offerta', azienda: 'Bus Service Di Paolo Bianchi', nome: 'Bus Service di Paolo Bianchi' }),
       new Date('2026-12-15T10:00:00+01:00'), new Date('2026-12-14T18:00:00+01:00'))
-    expect(t).toBe('Buonasera Gianluca, domani alle 10:00 le presento le due proposte per Private Driver Service. Il link è questo: https://meet.google.com/abc-defg-hij\n\nIntanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: https://youtu.be/tduTLjykB3Y\n\nA domani.')
+    expect(t).toBe('Buonasera Paolo, domani alle 10:00 le presento le due proposte per Bus Service. Il link è questo: https://meet.google.com/abc-defg-hij\n\nIntanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: https://youtu.be/tduTLjykB3Y\n\nA domani.')
   })
 
   it('chi non risponde ha il suo messaggio subito', () => {
     const { adesso } = messaggi([lead({ stato: 'Non risponde', data: '2026-12-20T10:00:00+01:00' })], new Date('2026-12-14T11:00:00+01:00'))
     expect(adesso.map((m) => m.chiave)).toEqual(['x@y.it|nonrisponde'])
-    expect(adesso[0].testo).toBe("Buongiorno Luca, sono Dramane di Studio Galilei. L'ho cercata per la richiesta che ha lasciato su Touris. Quando le è comodo che la richiami?")
+    expect(adesso[0].testo).toBe("Buongiorno Luca, sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator. L'ho cercata per l'ora di analisi gratuita che ha richiesto sul nostro sito. Quando le è comodo che la richiami?")
   })
 
   it('in arrivo: quelli che non sono ancora da mandare', () => {
@@ -50,5 +50,27 @@ describe('la Chat', () => {
     expect(numeroWhatsapp('+39 371 116 9430')).toBe('393711169430')
     expect(numeroWhatsapp('0039 333 1234567')).toBe('393331234567')
     expect(numeroWhatsapp("'+41 79 123 45 67")).toBe('41791234567')
+  })
+
+  it('il nome di battesimo, comunque sia scritto nel modulo', () => {
+    expect(nomeDiBattesimo({ nome: 'Marco rossi', azienda: 'Marco' })).toBe('Marco')
+    expect(nomeDiBattesimo({ nome: 'Bus Service di Paolo Bianchi', azienda: 'Bus Service Di Paolo Bianchi' })).toBe('Paolo')
+    expect(nomeDiBattesimo({ nome: 'GIULIA NERI', azienda: 'ESEMPIOBUS' })).toBe('Giulia')
+    expect(nomeDiBattesimo({ nome: 'Sunexperiencetour', azienda: 'Sun', email: 'anna.verdi@gmail.com' })).toBe('Anna')
+    expect(nomeDiBattesimo({ nome: 'Sunexperiencetour', azienda: 'Sun', email: 'anna.verdi@sun.it' })).toBe('')
+    expect(nomeDiBattesimo({ nome: 'Esempio Viaggi', azienda: 'Esempio Viaggi srl' })).toBe('')
+    expect(nomeDiBattesimo({ nome: 'Info Tour', azienda: '' })).toBe('')
+  })
+
+  it('il lead nuovo: il primo messaggio con l\'orario e il calendario', () => {
+    const l = lead({ stato: 'Da chiamare', arrivato: '2026-12-10T09:00:00+01:00', data: '2026-12-10T09:00:00+01:00' })
+    const { adesso } = messaggi([l], new Date('2026-12-10T09:05:00+01:00'))
+    expect(adesso.map((m) => [m.chiave, m.tipo])).toEqual([['x@y.it|nuovo', 'nuovo']])
+    expect(adesso[0].testo).toBe("Buongiorno Luca, sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita, in cui guardiamo insieme come lavorate oggi e dove si perde tempo. Le andrebbe bene domani alle 10:00?\n\nSe preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: https://cal.com/studiogalilei/chiamata-conoscitiva")
+    // il venerdi' pomeriggio propone lunedi' alle 15
+    expect(propostaCall(new Date('2026-12-11T16:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T15:00:00+01:00').getTime())
+    expect(testoNuovo(l, new Date('2026-12-11T16:00:00+01:00'))).toContain('Le andrebbe bene lunedì 14/12 alle 15:00?')
+    // toccato da Dre (la Data e' cambiata): non e' piu' nuovo
+    expect(messaggi([{ ...l, data: '2026-12-11T10:00:00+01:00' }], new Date('2026-12-10T09:05:00+01:00')).adesso).toHaveLength(0)
   })
 })

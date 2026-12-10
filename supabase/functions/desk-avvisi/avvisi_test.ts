@@ -2,7 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import { avvisiDovuti, chiamalo, quandoPromemoria } from "./avvisi.ts";
 
 const t = "2026-12-09T14:00:00+01:00";
-const lead = (stato: string, chi = "", nome = "Luca Soro", azienda = "SARDABUS") => ({ id: "x@y.it", nome, azienda, stato, data: t, chi });
+const lead = (stato: string, chi = "", nome = "Luca Esempio", azienda = "ESEMPIOBUS") => ({ id: "x@y.it", nome, azienda, stato, data: t, chi });
 const a = (min: number) => new Date(new Date(t).getTime() + min * 60_000);
 
 Deno.test("chiamata: 10 minuti prima, all'ora, e com'è andata 30 minuti dopo", () => {
@@ -40,9 +40,12 @@ Deno.test("a chi va: Chi vuoto e' Dre", () => {
   assertEquals(avvisiDovuti([lead("Da chiamare", "Carlo")], a(0))[0].chi, "Carlo");
 });
 Deno.test("il nome", () => {
-  assertEquals(chiamalo(lead("x", "", "Private Driver Service di Gianluca Fazzino", "Private Driver Service Di Gianluca Fazzino")), "Private Driver Service");
-  assertEquals(chiamalo(lead("x", "", "Karambaexperiencetour", "Karamba")), "Karamba");
-  assertEquals(chiamalo(lead("x", "", "Graziella Duveau", "Artissimo Italia")), "Graziella");
+  assertEquals(chiamalo(lead("x", "", "Bus Service di Paolo Bianchi", "Bus Service Di Paolo Bianchi")), "Paolo");
+  assertEquals(chiamalo({ ...lead("x", "", "Sunexperiencetour", "Sun"), email: "anna.verdi@gmail.com" }), "Anna");
+  assertEquals(chiamalo(lead("x", "", "Sunexperiencetour", "Sun")), "Sun");
+  assertEquals(chiamalo(lead("x", "", "Marco rossi", "Marco")), "Marco");
+  assertEquals(chiamalo(lead("x", "", "Giulia Neri", "Esempio Viaggi")), "Giulia");
+  assertEquals(chiamalo({ ...lead("x", "", "Esempio Viaggi", "Esempio Viaggi srl"), email: "info.viaggi@gmail.com" }), "Esempio Viaggi srl");
 });
 
 Deno.test("offerte e follow-up", () => {
@@ -55,7 +58,7 @@ Deno.test("offerte e follow-up", () => {
 
 Deno.test("lead nuovo: un avviso solo, subito, niente «Chiama» né «Com'è andata?»", () => {
   const nuovo = { ...lead("Da chiamare"), arrivato: t };
-  assertEquals(avvisiDovuti([nuovo], a(0)).map((x) => [x.titolo, x.testo, x.chiave]), [["Nuovo lead: Luca Soro", "SARDABUS. Da chiamare.", "x@y.it|nuovo"]]);
+  assertEquals(avvisiDovuti([nuovo], a(0)).map((x) => [x.titolo, x.testo, x.chiave]), [["Nuovo lead: Luca Esempio", "ESEMPIOBUS. Da chiamare.", "x@y.it|nuovo"]]);
   assertEquals(avvisiDovuti([nuovo], a(3)).length, 1);
   assertEquals(avvisiDovuti([nuovo], a(30)), []);
   assertEquals(avvisiDovuti([nuovo], a(90)), []);

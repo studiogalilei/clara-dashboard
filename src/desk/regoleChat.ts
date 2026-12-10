@@ -3,15 +3,19 @@
 // - due ore prima della call di analisi: il video dell'ora di analisi, il link e la conferma;
 // - prima della call offerta: il link e il caso di Cristiano. Dre aveva detto 10 ore prima, ma con una call alle 15
 //   sarebbero le 5 di mattina: la sera prima alle 18, o alle 9 dello stesso giorno se la call e' di pomeriggio;
-// - a chi non risponde: un messaggio per sapere quando richiamarlo.
+// - a chi non risponde: un messaggio per sapere quando richiamarlo;
+// - 10/12, al lead nuovo: chi siamo, l'ora di analisi gratuita (la CTA delle ads), un orario e il link del calendario.
 // Un tocco apre WhatsApp con il testo pronto. Quali sono partiti lo ricorda la tabella desk_chat (schema_v133).
 // Le stesse regole di orario stanno in supabase/functions/desk-avvisi/avvisi.ts (le notifiche): vanno cambiate insieme.
 import type { Lead } from './datiLead'
 
 export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
 export const VIDEO_CRISTIANO = 'https://youtu.be/tduTLjykB3Y'
+export const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
+// come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator»
+const CHI_SONO = 'sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator'
 
-export type Tipo = 'video' | 'promemoria' | 'nonrisponde'
+export type Tipo = 'nuovo' | 'video' | 'promemoria' | 'nonrisponde'
 
 export interface Messaggio {
   chiave: string
@@ -36,13 +40,29 @@ export function quandoPromemoria(call: Date): Date {
   return d
 }
 
-/** «Vincenzo Campanella» -> «Vincenzo». Una parola sola, o il nome uguale all'azienda: niente nome. */
-export function nomeDiBattesimo(l: Lead): string {
-  const p = (l.nome || '').trim().split(/\s+/).filter(Boolean)
-  if (p.length < 2) return ''
-  const a = (l.azienda || '').trim().split(/\s+/)[0] || ''
-  if (a && p[0].toLowerCase() === a.toLowerCase()) return ''
-  return p[0].charAt(0).toUpperCase() + p[0].slice(1).toLowerCase()
+// 10/12, Dre: «nei messaggi non ci sono i nomi, usiamoli». Nel modulo il nome e' scritto in tanti modi:
+// «Luigi schiano» (azienda «Luigi»), «Private Driver Service di Gianluca Fazzino», «LUCA SORO», «Karambaexperiencetour»
+// con la mail karamba.camara@gmail.com. Si prende il nome di battesimo ovunque si trovi; se non c'e', niente nome.
+const POSTA_PERSONALE = /@(gmail|googlemail|hotmail|outlook|live|libero|yahoo|icloud|me|virgilio|alice|tin|tiscali|fastwebnet|email|msn|aol|proton|protonmail)\./
+const NON_NOMI = new Set(['info', 'booking', 'prenotazioni', 'admin', 'contatti', 'ufficio', 'sales', 'noreply', 'hello', 'ciao', 'tour', 'tours', 'travel', 'viaggi', 'agenzia', 'staff', 'direzione', 'amministrazione', 'segreteria'])
+const maiuscola = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+const pulisci = (t: string) => (t || '').toLowerCase().replace(/\b(srl|srls|snc|sas|spa)\b\.?/g, '').replace(/\s+/g, ' ').trim()
+
+export function nomeDiBattesimo(l: { nome: string; azienda: string; email?: string }): string {
+  const nome = (l.nome || '').trim()
+  // «Private Driver Service di Gianluca Fazzino»
+  const di = nome.match(/\bdi\s+([A-Za-zÀ-ÿ']{2,})\s+[A-Za-zÀ-ÿ']{2,}/i)
+  if (di) return maiuscola(di[1])
+  const p = nome.split(/\s+/).filter(Boolean)
+  const n = pulisci(nome)
+  const a = pulisci(l.azienda)
+  // due parole o piu', e non e' il nome dell'azienda (ne' uguale, ne' l'azienda di piu' parole che apre il nome)
+  const eAzienda = n === a || (a.split(' ').length >= 2 && n.startsWith(a)) || NON_NOMI.has(p[0]?.toLowerCase() ?? '')
+  if (p.length >= 2 && !eAzienda) return maiuscola(p[0])
+  // dalla mail personale nome.cognome
+  const m = (l.email || '').toLowerCase().match(/^([a-zà-ÿ]{2,})[._]([a-zà-ÿ]{2,})\d*@/)
+  if (m && POSTA_PERSONALE.test((l.email || '').toLowerCase()) && !NON_NOMI.has(m[1])) return maiuscola(m[1])
+  return ''
 }
 
 const aziendaBreve = (a: string) => (a || '').trim().replace(/\s+di\s+.*$/i, '').trim()
@@ -74,9 +94,33 @@ export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
 }
 
 export function testoNonRisponde(l: Lead, ora: Date): string {
-  return `${saluto(ora, nomeDiBattesimo(l))}, sono Dramane di Studio Galilei. L'ho cercata per la richiesta che ha lasciato su Touris. ` +
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. L'ho cercata per l'ora di analisi gratuita che ha richiesto sul nostro sito. ` +
     'Quando le è comodo che la richiami?'
 }
+
+/** L'orario da proporre al lead nuovo: il giorno lavorativo dopo, alle 10 se si scrive di mattina, alle 15 se di pomeriggio. */
+export function propostaCall(ora: Date): Date {
+  const d = new Date(ora)
+  d.setDate(d.getDate() + 1)
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
+  d.setHours(ora.getHours() < 13 ? 10 : 15, 0, 0, 0)
+  return d
+}
+
+export function testoNuovo(l: Lead, ora: Date): string {
+  const p = propostaCall(ora)
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita, ` +
+    `in cui guardiamo insieme come lavorate oggi e dove si perde tempo. Le andrebbe bene ${giorno(p, ora)} alle ${hhmm(p)}?\n\n` +
+    `Se preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: ${LINK_CAL}`
+}
+
+/** Ha compilato il modulo: i lead messi a mano dal Desk (LinkedIn, WhatsApp, telefono...) no, e il messaggio non fa per loro. */
+export const dalModulo = (l: Lead) => !MESSI_A_MANO.has(l.da_dove)
+const MESSI_A_MANO = new Set(['LinkedIn', 'WhatsApp', 'Telefono', 'Passaparola', 'Altro'])
+
+/** Un lead appena entrato dal modulo: la Data e' ancora quella dell'arrivo (nessuno l'ha toccato). */
+export const nuovo = (l: Lead) => l.stato === 'Da chiamare' && dalModulo(l) && !!l.arrivato && !!l.data &&
+  Math.abs(new Date(l.data).getTime() - new Date(l.arrivato).getTime()) < 60_000
 
 /** Tutti i messaggi dei lead: quelli gia' da mandare e quelli che arrivano piu' avanti, in ordine di tempo. */
 export function messaggi(lista: Lead[], ora = new Date()): { adesso: Messaggio[]; dopo: Messaggio[] } {
@@ -90,6 +134,9 @@ export function messaggi(lista: Lead[], ora = new Date()): { adesso: Messaggio[]
     } else if (l.stato === 'Call offerta' && call && call > ora) {
       tutti.push({ chiave: `${l.id}|promemoria|${call.toISOString()}`, tipo: 'promemoria', lead: l, da: quandoPromemoria(call), call,
         cosa: 'Promemoria della call offerta', testo: testoPromemoria(l, call, ora) })
+    } else if (nuovo(l)) {
+      tutti.push({ chiave: `${l.id}|nuovo`, tipo: 'nuovo', lead: l, da: new Date(l.arrivato), call: null,
+        cosa: 'Lead nuovo', testo: testoNuovo(l, ora) })
     } else if (l.stato === 'Non risponde') {
       tutti.push({ chiave: `${l.id}|nonrisponde`, tipo: 'nonrisponde', lead: l, da: new Date(0), call: null,
         cosa: 'Non ha risposto alla chiamata', testo: testoNonRisponde(l, ora) })

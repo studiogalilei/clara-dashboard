@@ -114,7 +114,7 @@ const finto = (id: string, nome: string, azienda: string, stato: Stato, data: st
   perso: '', da_dove: 'Lookalike, esempio', calendario: false, partenze: '20-50', problema: 'Esempio della demo: preventivi a mano su Excel.', ...extra,
 })
 let DEMO: Lead[] = [
-  finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours())),
+  finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours()), { arrivato: alle(0, -3 + new Date().getHours()) }),
   finto('b@esempio.it', 'Laura Esempio con un nome molto lungo', 'Tour Operator Esempio Srl con ragione sociale lunga', 'Non risponde', alle(-2, 10), { note: 'Richiamare dopo le 17.' }),
   finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call conoscitiva', new Date(Date.now() + 90 * 60_000).toISOString(), { calendario: true, chi: 'Dre', link: 'https://meet.google.com/abc-defg-hij' }),
   finto('h@esempio.it', 'Elena Esempio', 'Esempio Escursioni', 'Call conoscitiva', alle(3, 10), { chi: 'Dre', link: 'https://meet.google.com/klm-nopq-rst' }),

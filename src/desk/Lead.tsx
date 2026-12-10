@@ -7,6 +7,8 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
+import { LINK_CAL, apriWhatsapp, dalModulo, testoNuovo } from './regoleChat'
+import { segnaInviato } from './datiChat'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -53,13 +55,17 @@ function Pillola({ stato }: { stato: LeadT['stato'] }) {
 function Gesti({ l }: { l: LeadT }) {
   if (!l.telefono) return null
   const ferma = (e: React.MouseEvent) => e.stopPropagation()
+  // 10/12, Dre: a chi e' «Da chiamare» WhatsApp si apre con il primo messaggio gia' scritto (regoleChat.ts, testoNuovo)
+  const daScrivere = l.stato === 'Da chiamare' && dalModulo(l)
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
          className="flex h-11 w-11 items-center justify-center rounded-xl bg-ok-segno text-white hover:bg-ok-testo">
         <Icona nome="telefono" className="h-[19px] w-[19px]" />
       </a>
-      <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`WhatsApp a ${l.nome}`}
+      <a href={daScrivere ? apriWhatsapp(l.telefono, testoNuovo(l, new Date())) : whatsapp(l.telefono)} target="_blank" rel="noreferrer"
+         onClick={(e) => { ferma(e); if (daScrivere) void segnaInviato(`${l.id}|nuovo`).catch(() => undefined) }}
+         aria-label={daScrivere ? `Scrivi a ${l.nome} su WhatsApp, con il messaggio pronto` : `WhatsApp a ${l.nome}`}
          className="flex h-11 w-11 items-center justify-center rounded-xl bg-velo text-inchiostro hover:border-tenue">
         <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
       </a>
@@ -297,7 +303,6 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
 }
 
 // Il link di Cal.com: un tocco sul riquadro apre le disponibilità, il bottone lo copia.
-const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
 
 function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
   const [copiato, setCopiato] = useState(false)

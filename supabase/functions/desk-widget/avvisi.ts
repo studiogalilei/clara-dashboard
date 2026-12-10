@@ -7,7 +7,7 @@
 // Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
 // «Aggiornata» = la Data e' cambiata: quando Dre segna com'e' andata, la Data va avanti e l'avviso non e' piu' dovuto.
 
-export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null }
+export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null; email?: string }
 export interface Avviso { chiave: string; chi: string; titolo: string; testo: string; chat?: string; url?: string }
 
 // 9/12: gli stati del funnel Touris
@@ -42,13 +42,27 @@ const MINUTO = 60_000;
 // un avviso si manda se la sua ora e' passata da meno di cosi' (il giro gira ogni minuto; niente arretrati vecchi)
 export const FINESTRA = 15 * MINUTO;
 
-// «Vincenzo Campanella» -> «Vincenzo»; nome assente o uguale all'azienda -> l'azienda senza «di ...»
+// 10/12: il nome di battesimo con la stessa regola della Chat (src/desk/regoleChat.ts, nomeDiBattesimo):
+// «Luigi schiano» -> «Luigi», «Private Driver Service di Gianluca Fazzino» -> «Gianluca»; se non c'e', l'azienda senza «di ...»
+const POSTA_PERSONALE = /@(gmail|googlemail|hotmail|outlook|live|libero|yahoo|icloud|me|virgilio|alice|tin|tiscali|fastwebnet|email|msn|aol|proton|protonmail)\./;
+const NON_NOMI = new Set(["info", "booking", "prenotazioni", "admin", "contatti", "ufficio", "sales", "noreply", "hello", "ciao", "tour", "tours", "travel", "viaggi", "agenzia", "staff", "direzione", "amministrazione", "segreteria"]);
+const maiuscola = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+const pulisci = (t: string) => (t || "").toLowerCase().replace(/\b(srl|srls|snc|sas|spa)\b\.?/g, "").replace(/\s+/g, " ").trim();
+export function nomeDiBattesimo(l: { nome: string; azienda: string; email?: string }): string {
+  const nome = (l.nome || "").trim();
+  const di = nome.match(/\bdi\s+([A-Za-zÀ-ÿ']{2,})\s+[A-Za-zÀ-ÿ']{2,}/i);
+  if (di) return maiuscola(di[1]);
+  const p = nome.split(/\s+/).filter(Boolean);
+  const n = pulisci(nome);
+  const a = pulisci(l.azienda);
+  const eAzienda = n === a || (a.split(" ").length >= 2 && n.startsWith(a)) || NON_NOMI.has(p[0]?.toLowerCase() ?? "");
+  if (p.length >= 2 && !eAzienda) return maiuscola(p[0]);
+  const m = (l.email || "").toLowerCase().match(/^([a-zà-ÿ]{2,})[._]([a-zà-ÿ]{2,})\d*@/);
+  if (m && POSTA_PERSONALE.test((l.email || "").toLowerCase()) && !NON_NOMI.has(m[1])) return maiuscola(m[1]);
+  return "";
+}
 export function chiamalo(l: LeadFoglio): string {
-  const azienda = (l.azienda || "").trim().replace(/\s+di\s+.*$/i, "").trim();
-  const p = (l.nome || "").trim().split(/\s+/).filter(Boolean);
-  const primo = p.length >= 2 && p[0].toLowerCase() !== (azienda.split(/\s+/)[0] || "").toLowerCase() ? p[0] : "";
-  if (primo) return primo.charAt(0).toUpperCase() + primo.slice(1).toLowerCase();
-  return azienda || (l.nome || "").trim() || "il lead";
+  return nomeDiBattesimo(l) || (l.azienda || "").trim().replace(/\s+di\s+.*$/i, "").trim() || (l.nome || "").trim() || "il lead";
 }
 
 function ora(d: Date): string {
