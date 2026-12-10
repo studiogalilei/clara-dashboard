@@ -43,7 +43,7 @@ const MINUTO = 60_000;
 export const FINESTRA = 15 * MINUTO;
 
 // 10/12: il nome di battesimo con la stessa regola della Chat (src/desk/regoleChat.ts, nomeDiBattesimo):
-// «Luigi schiano» -> «Luigi», «Private Driver Service di Gianluca Fazzino» -> «Gianluca»; se non c'e', l'azienda senza «di ...»
+// «Marco rossi» -> «Marco», «Bus Service di Paolo Bianchi» -> «Paolo»; se non c'e', l'azienda senza «di ...»
 const POSTA_PERSONALE = /@(gmail|googlemail|hotmail|outlook|live|libero|yahoo|icloud|me|virgilio|alice|tin|tiscali|fastwebnet|email|msn|aol|proton|protonmail)\./;
 const NON_NOMI = new Set(["info", "booking", "prenotazioni", "admin", "contatti", "ufficio", "sales", "noreply", "hello", "ciao", "tour", "tours", "travel", "viaggi", "agenzia", "staff", "direzione", "amministrazione", "segreteria"]);
 const maiuscola = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
@@ -92,7 +92,7 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
       const passato = adesso.getTime() - arrivo;
       if (passato >= 0 && passato < FINESTRA) {
         const chiP = (l.nome || "").trim();
-        // l'azienda si dice solo se aggiunge qualcosa al nome («Luigi schiano», azienda «Luigi»: niente)
+        // l'azienda si dice solo se aggiunge qualcosa al nome («Marco rossi», azienda «Marco»: niente)
         const azienda = dove && !chiP.toLowerCase().includes(dove.toLowerCase()) ? `${dove}. ` : "";
         out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `Nuovo lead: ${chiP || nome}`, testo: `${azienda}Da chiamare.` });
       }

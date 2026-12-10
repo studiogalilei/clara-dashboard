@@ -41,8 +41,8 @@ export function quandoPromemoria(call: Date): Date {
 }
 
 // 10/12, Dre: «nei messaggi non ci sono i nomi, usiamoli». Nel modulo il nome e' scritto in tanti modi:
-// «Luigi schiano» (azienda «Luigi»), «Private Driver Service di Gianluca Fazzino», «LUCA SORO», «Karambaexperiencetour»
-// con la mail karamba.camara@gmail.com. Si prende il nome di battesimo ovunque si trovi; se non c'e', niente nome.
+// «Marco rossi» (azienda «Marco»), «Bus Service di Paolo Bianchi», «GIULIA NERI», «Sunexperiencetour»
+// con la mail anna.verdi@gmail.com. Si prende il nome di battesimo ovunque si trovi; se non c'e', niente nome.
 const POSTA_PERSONALE = /@(gmail|googlemail|hotmail|outlook|live|libero|yahoo|icloud|me|virgilio|alice|tin|tiscali|fastwebnet|email|msn|aol|proton|protonmail)\./
 const NON_NOMI = new Set(['info', 'booking', 'prenotazioni', 'admin', 'contatti', 'ufficio', 'sales', 'noreply', 'hello', 'ciao', 'tour', 'tours', 'travel', 'viaggi', 'agenzia', 'staff', 'direzione', 'amministrazione', 'segreteria'])
 const maiuscola = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
@@ -50,7 +50,7 @@ const pulisci = (t: string) => (t || '').toLowerCase().replace(/\b(srl|srls|snc|
 
 export function nomeDiBattesimo(l: { nome: string; azienda: string; email?: string }): string {
   const nome = (l.nome || '').trim()
-  // «Private Driver Service di Gianluca Fazzino»
+  // «Bus Service di Paolo Bianchi»
   const di = nome.match(/\bdi\s+([A-Za-zÀ-ÿ']{2,})\s+[A-Za-zÀ-ÿ']{2,}/i)
   if (di) return maiuscola(di[1])
   const p = nome.split(/\s+/).filter(Boolean)
