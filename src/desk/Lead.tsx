@@ -307,6 +307,37 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
 
 // Il link di Cal.com: un tocco sul riquadro apre le disponibilità, il bottone lo copia.
 
+// 10/12, Dre: «fammi trovare facilmente il documento di presentazione di Touris nel Desk, scaricabile».
+// Il PDF (10 pagine) sta nel sito: un tocco lo scarica, «Manda» passa il link a WhatsApp dal telefono.
+const PRESENTAZIONE = `${import.meta.env.BASE_URL}touris-presentazione.pdf`
+
+function Presentazione({ avvisa }: { avvisa: (t: string) => void }) {
+  const link = new URL(PRESENTAZIONE, window.location.origin).href
+  const manda = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Touris, il gestionale su misura per tour operator', url: link }); return } catch { return }
+    }
+    try { await navigator.clipboard.writeText(link) } catch { /* niente */ }
+    avvisa('Link della presentazione copiato. Incollalo nel messaggio.')
+  }
+  return (
+    <div className="mb-5 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
+      <a href={PRESENTAZIONE} download="Touris - Presentazione.pdf" aria-label="Scarica la presentazione di Touris in PDF"
+         className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-1 pl-2 transition-colors duration-150 hover:bg-velo focus-visible:outline-2 focus-visible:outline-blu-scuro">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="scarica" className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-navy">Presentazione Touris</span>
+          <span className="block truncate text-[13px] text-tenue">Scarica il PDF</span>
+        </span>
+      </a>
+      <button type="button" onClick={() => { void manda() }} aria-label="Manda la presentazione di Touris"
+              className="inline-flex min-h-11 w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-velo text-[14px] font-semibold text-navy transition-colors duration-150 hover:bg-bordo">
+        <Icona nome="esterno" className="h-[18px] w-[18px]" /> Manda
+      </button>
+    </div>
+  )
+}
+
 function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
   const [copiato, setCopiato] = useState(false)
   const copia = async () => {
@@ -317,7 +348,7 @@ function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
     window.setTimeout(() => setCopiato(false), 2000)
   }
   return (
-    <div className="mb-5 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
+    <div className="mb-2 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
       <a href={LINK_CAL} target="_blank" rel="noopener noreferrer" aria-label="Apri le disponibilità per la call"
          className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-1 pl-2 transition-colors duration-150 hover:bg-velo focus-visible:outline-2 focus-visible:outline-blu-scuro">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="oggi" className="h-5 w-5" /></span>
@@ -389,6 +420,7 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
 
       {!chiusi && <Notifiche avvisa={(testo) => mostra({ testo })} />}
       {!chiusi && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && <Presentazione avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />
