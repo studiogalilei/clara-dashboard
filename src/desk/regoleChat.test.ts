@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messaggi, nomeDiBattesimo, numeroWhatsapp, propostaCall, quandoPromemoria, testoNuovo, testoPromemoria, testoVideo } from './regoleChat'
+import { messaggi, nomeDiBattesimo, numeroWhatsapp, propostaCall, quandoPromemoria, testoNuovo, testoPromemoria, testoUnOra, testoVideo } from './regoleChat'
 import type { Lead } from './datiLead'
 
 const lead = (x: Partial<Lead>): Lead => ({
@@ -9,14 +9,19 @@ const lead = (x: Partial<Lead>): Lead => ({
 })
 
 describe('la Chat', () => {
-  it('il video arriva il giorno lavorativo prima alle 18, con Meet e il link', () => {
+  it('il video arriva 24 ore prima, il link un\'ora prima', () => {
     const l = lead({})
-    // call lunedi' 14/12 alle 10: il messaggio dal venerdi' alle 18
-    expect(messaggi([l], new Date('2026-12-11T17:59:00+01:00')).adesso).toHaveLength(0)
-    const { adesso } = messaggi([l], new Date('2026-12-11T18:00:00+01:00'))
+    // call lunedi' 14/12 alle 10
+    expect(messaggi([l], new Date('2026-12-13T09:59:00+01:00')).adesso).toHaveLength(0)
+    const { adesso, dopo } = messaggi([l], new Date('2026-12-13T10:00:00+01:00'))
     expect(adesso.map((m) => m.chiave)).toEqual([`x@y.it|video|${new Date(l.data).toISOString()}`])
-    expect(adesso[0].testo).toBe("Buonasera Luca, le ricordo che ci vediamo lunedì 14/12 alle 10:00 per l'ora di analisi. Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: https://youtu.be/1h7-mwse7Gs\n\nLa call si svolge su Google Meet, a questo link: https://meet.google.com/abc-defg-hij\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.\n\nSe nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi. Mi conferma che ci siamo?")
-    // la call e' passata: niente piu' messaggio
+    expect(dopo.map((m) => m.tipo)).toEqual(['unora'])
+    expect(adesso[0].testo).toBe("Buongiorno Luca, le ricordo che ci vediamo domani alle 10:00 per l'ora di analisi. Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: https://youtu.be/1h7-mwse7Gs\n\nLa call si svolge su Google Meet, a questo link: https://meet.google.com/abc-defg-hij\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.\n\nSe nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi. Mi conferma che ci siamo?")
+    // un'ora prima resta solo il link
+    const ultima = messaggi([l], new Date('2026-12-14T09:00:00+01:00')).adesso
+    expect(ultima.map((m) => m.tipo)).toEqual(['unora'])
+    expect(ultima[0].testo).toBe("Buongiorno Luca, tra un'ora ci vediamo per l'ora di analisi. Il link per collegarsi è questo: https://meet.google.com/abc-defg-hij\n\nA tra poco.")
+    // la call e' passata: niente piu' messaggi
     expect(messaggi([l], new Date('2026-12-14T10:01:00+01:00')).adesso).toHaveLength(0)
   })
 
@@ -26,10 +31,10 @@ describe('la Chat', () => {
     expect(t).toContain("La call si svolge su Google Meet, il link è nell'invito che le ho mandato per mail.")
   })
 
-  it('il promemoria della call offerta: il giorno lavorativo prima alle 18', () => {
-    expect(quandoPromemoria(new Date('2026-12-15T10:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T18:00:00+01:00').getTime())
-    expect(quandoPromemoria(new Date('2026-12-15T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T18:00:00+01:00').getTime())
-    expect(quandoPromemoria(new Date('2026-12-14T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-11T18:00:00+01:00').getTime())
+  it('il promemoria della call offerta: 24 ore prima', () => {
+    expect(quandoPromemoria(new Date('2026-12-15T10:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T10:00:00+01:00').getTime())
+    expect(quandoPromemoria(new Date('2026-12-15T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T15:00:00+01:00').getTime())
+    expect(testoUnOra(lead({ stato: 'Call offerta', azienda: 'Esempio Bus', link: '' }), new Date('2026-12-15T15:00:00+01:00'), new Date('2026-12-15T14:00:00+01:00'))).toBe("Buongiorno Luca, tra un'ora le presento le due proposte per Esempio Bus. Il link per collegarsi è nell'invito che le ho mandato per mail.\n\nA tra poco.")
     const t = testoPromemoria(lead({ stato: 'Call offerta', azienda: 'Bus Service Di Paolo Bianchi', nome: 'Bus Service di Paolo Bianchi' }),
       new Date('2026-12-15T10:00:00+01:00'), new Date('2026-12-14T18:00:00+01:00'))
     expect(t).toBe('Buonasera Paolo, le ricordo che domani alle 10:00 le presento le due proposte per Bus Service.\n\nLa call si svolge su Google Meet, a questo link: https://meet.google.com/abc-defg-hij\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.\n\nIntanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: https://youtu.be/tduTLjykB3Y\n\nSe nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi. A domani.')
@@ -44,7 +49,7 @@ describe('la Chat', () => {
   it('in arrivo: quelli che non sono ancora da mandare', () => {
     const { adesso, dopo } = messaggi([lead({}), lead({ id: 'b', stato: 'Da chiamare' })], new Date('2026-12-10T12:00:00+01:00'))
     expect(adesso).toHaveLength(0)
-    expect(dopo.map((m) => m.tipo)).toEqual(['video'])
+    expect(dopo.map((m) => m.tipo)).toEqual(['video', 'unora'])
   })
 
   it('il numero per WhatsApp', () => {

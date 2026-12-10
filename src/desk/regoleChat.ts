@@ -1,8 +1,8 @@
 // LA CHAT DEL DESK (10/12/2026). Dre: «aggiungimi una parte del menu chiamata Chat, linkata a WhatsApp, con i reminder
 // per me di inviare quelle robe, tutto ready». I messaggi nascono dai lead del foglio, gia' scritti (sempre con il lei):
-// - il giorno lavorativo prima della call di analisi, alle 18: il video dell'ora di analisi, Meet con il link e la conferma;
-// - il giorno lavorativo prima della call offerta, alle 18: Meet con il link e il caso di Cristiano
-//   (10/12, Dre: «i reminder mandiamoli un giorno prima della video call»);
+// - 24 ore prima della call di analisi: il video dell'ora di analisi, Meet con il link e la conferma;
+// - 24 ore prima della call offerta: Meet con il link e il caso di Cristiano;
+// - un'ora prima di ogni call: due righe con il link (10/12, Dre: «mandiamo 24 ore prima e un'ora prima»);
 // - a chi non risponde: un messaggio per sapere quando richiamarlo;
 // - 10/12, al lead nuovo: chi siamo, l'ora di analisi gratuita (la CTA delle ads), un orario e il link del calendario.
 // Un tocco apre WhatsApp con il testo pronto. Quali sono partiti lo ricorda la tabella desk_chat (schema_v133).
@@ -15,7 +15,7 @@ export const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
 // come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator»
 const CHI_SONO = 'sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator'
 
-export type Tipo = 'nuovo' | 'video' | 'promemoria' | 'nonrisponde'
+export type Tipo = 'nuovo' | 'video' | 'promemoria' | 'unora' | 'nonrisponde'
 
 export interface Messaggio {
   chiave: string
@@ -29,14 +29,16 @@ export interface Messaggio {
   testo: string
 }
 
-/** Quando mandare il messaggio prima di una call (10/12, Dre: «i reminder mandiamoli un giorno prima della video call»):
- * il giorno lavorativo prima alle 18, quindi per le call del lunedi' il venerdi'. Vale per il video e per il promemoria. */
+// 10/12, Dre: «mandiamo 24 ore prima e un'ora prima». Il primo (video o caso di Cristiano) 24 ore prima della call,
+// il secondo, corto, con il link un'ora prima. Se la call e' fissata a meno di un'ora, resta solo quello dell'ora prima.
+const ORA = 3_600_000
+/** Quando mandare il primo messaggio prima di una call: 24 ore prima. */
 export function quandoPromemoria(call: Date): Date {
-  const d = new Date(call)
-  const indietro = d.getDay() === 1 ? 3 : d.getDay() === 0 ? 2 : 1
-  d.setDate(d.getDate() - indietro)
-  d.setHours(18, 0, 0, 0)
-  return d
+  return new Date(call.getTime() - 24 * ORA)
+}
+/** Quando mandare il messaggio dell'ultima ora. */
+export function quandoUnOra(call: Date): Date {
+  return new Date(call.getTime() - ORA)
 }
 
 // 10/12, Dre: «nei messaggi non ci sono i nomi, usiamoli». Nel modulo il nome e' scritto in tanti modi:
@@ -95,6 +97,11 @@ export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
   return `${saluto(ora, nomeDiBattesimo(l))}, le ricordo che ${g} alle ${hhmm(call)} le presento le due proposte per ${per}.\n\n${meet(l)}\n\n` +
     `Intanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${IMPREVISTO} ${fine}`
 }
+export function testoUnOra(l: Lead, _call: Date, ora: Date): string {
+  const cosa = l.stato === 'Call offerta' ? `le presento le due proposte per ${aziendaBreve(l.azienda) || 'voi'}` : "ci vediamo per l'ora di analisi"
+  const link = l.link ? `Il link per collegarsi è questo: ${l.link}` : "Il link per collegarsi è nell'invito che le ho mandato per mail."
+  return `${saluto(ora, nomeDiBattesimo(l))}, tra un'ora ${cosa}. ${link}\n\nA tra poco.`
+}
 
 export function testoNonRisponde(l: Lead, ora: Date): string {
   return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. L'ho cercata per l'ora di analisi gratuita che ha richiesto sul nostro sito. ` +
@@ -131,12 +138,18 @@ export function messaggi(lista: Lead[], ora = new Date()): { adesso: Messaggio[]
   for (const l of lista) {
     const call = l.data ? new Date(l.data) : null
     if (call && isNaN(call.getTime())) continue
-    if (l.stato === 'Call conoscitiva' && call && call > ora) {
-      tutti.push({ chiave: `${l.id}|video|${call.toISOString()}`, tipo: 'video', lead: l, da: quandoPromemoria(call), call,
-        cosa: "Video dell'ora di analisi", testo: testoVideo(l, call, ora) })
-    } else if (l.stato === 'Call offerta' && call && call > ora) {
-      tutti.push({ chiave: `${l.id}|promemoria|${call.toISOString()}`, tipo: 'promemoria', lead: l, da: quandoPromemoria(call), call,
-        cosa: 'Promemoria della call offerta', testo: testoPromemoria(l, call, ora) })
+    if ((l.stato === 'Call conoscitiva' || l.stato === 'Call offerta') && call && call > ora) {
+      const video = l.stato === 'Call conoscitiva'
+      // il primo messaggio vale fino all'ora prima: dopo c'e' quello dell'ultima ora
+      if (ora < quandoUnOra(call)) {
+        tutti.push(video
+          ? { chiave: `${l.id}|video|${call.toISOString()}`, tipo: 'video', lead: l, da: quandoPromemoria(call), call,
+              cosa: "Video dell'ora di analisi", testo: testoVideo(l, call, ora) }
+          : { chiave: `${l.id}|promemoria|${call.toISOString()}`, tipo: 'promemoria', lead: l, da: quandoPromemoria(call), call,
+              cosa: 'Promemoria della call offerta', testo: testoPromemoria(l, call, ora) })
+      }
+      tutti.push({ chiave: `${l.id}|unora|${call.toISOString()}`, tipo: 'unora', lead: l, da: quandoUnOra(call), call,
+        cosa: "Un'ora prima della call", testo: testoUnOra(l, call, ora) })
     } else if (nuovo(l)) {
       tutti.push({ chiave: `${l.id}|nuovo`, tipo: 'nuovo', lead: l, da: new Date(l.arrivato), call: null,
         cosa: 'Lead nuovo', testo: testoNuovo(l, ora) })

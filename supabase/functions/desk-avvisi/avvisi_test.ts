@@ -13,24 +13,21 @@ Deno.test("chiamata: 10 minuti prima, all'ora, e com'è andata 30 minuti dopo", 
   assertEquals(avvisiDovuti([lead("Da chiamare")], a(20)), []);
 });
 Deno.test("call: il messaggio della Chat prima, com'è andata 30 minuti dopo la fine", () => {
-  // call conoscitiva mercoledi' 9/12 alle 14: il video dal giorno prima alle 18 (20 ore prima)
-  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1201)), []);
-  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1200)).map((x) => [x.titolo, x.testo, x.chat, x.url]), [["Manda il video a Luca", "Call domani alle 14:00. Il messaggio è pronto nella Chat.", "x@y.it|video|2026-12-09T13:00:00.000Z", "/desk#/d/chat"]]);
-  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-10)).map((x) => x.titolo), ["Manda il video a Luca"]);
+  // call conoscitiva alle 14: il video da 24 ore prima, il link da un'ora prima
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1441)), []);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1440)).map((x) => [x.titolo, x.testo, x.chat, x.url]), [["Manda il video a Luca", "Call domani alle 14:00. Il messaggio è pronto nella Chat.", "x@y.it|video|2026-12-09T13:00:00.000Z", "/desk#/d/chat"]]);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-61)).map((x) => x.titolo), ["Manda il video a Luca"]);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-60)).map((x) => [x.titolo, x.chat]), [["Manda il link a Luca", "x@y.it|unora|2026-12-09T13:00:00.000Z"]]);
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(30)), []);
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(75)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
-  // call offerta alle 14: il promemoria dal giorno prima alle 18; la mattina dopo la notifica dice «oggi»
-  assertEquals(avvisiDovuti([lead("Call offerta")], a(-1201)), []);
+  // call offerta alle 14: il promemoria da 24 ore prima; la mattina dopo la notifica dice «oggi»
+  assertEquals(avvisiDovuti([lead("Call offerta")], a(-1441)), []);
   assertEquals(avvisiDovuti([lead("Call offerta")], a(-300)).map((x) => [x.titolo, x.testo]), [["Manda il promemoria a Luca", "Call oggi alle 14:00. Il messaggio è pronto nella Chat."]]);
   assertEquals(avvisiDovuti([lead("Call offerta")], a(90)).map((x) => x.titolo), ["Com'è andata con Luca?"]);
 });
-Deno.test("promemoria: il giorno lavorativo prima alle 18, anche con l'ora legale", () => {
-  assertEquals(quandoPromemoria(new Date("2026-12-10T10:00:00+01:00")).toISOString(), "2026-12-09T17:00:00.000Z");
-  assertEquals(quandoPromemoria(new Date("2026-12-10T15:00:00+01:00")).toISOString(), "2026-12-09T17:00:00.000Z");
-  assertEquals(quandoPromemoria(new Date("2026-07-01T09:30:00+02:00")).toISOString(), "2026-06-30T16:00:00.000Z");
-  // lunedi' 14/12 e lunedi' 30/3 (ora legale dal 29/3): il venerdi' alle 18
-  assertEquals(quandoPromemoria(new Date("2026-12-14T15:00:00+01:00")).toISOString(), "2026-12-11T17:00:00.000Z");
-  assertEquals(quandoPromemoria(new Date("2026-03-30T09:00:00+02:00")).toISOString(), "2026-03-27T17:00:00.000Z");
+Deno.test("promemoria: 24 ore prima", () => {
+  assertEquals(quandoPromemoria(new Date("2026-12-10T10:00:00+01:00")).toISOString(), "2026-12-09T09:00:00.000Z");
+  assertEquals(quandoPromemoria(new Date("2026-12-14T15:00:00+01:00")).toISOString(), "2026-12-13T14:00:00.000Z");
 });
 Deno.test("chiusi, senza data e arretrati vecchi: niente", () => {
   assertEquals(avvisiDovuti([lead("Vinto")], a(0)), []);
