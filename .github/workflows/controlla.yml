@@ -18,8 +18,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # le regole della Chat lavorano nell'ora del telefono di Dre (Roma): le prove girano in quell'ora
       - name: compilatore, lint e prove
         run: npm run controlla
+        env:
+          TZ: Europe/Rome
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
