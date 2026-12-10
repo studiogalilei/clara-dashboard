@@ -41,3 +41,14 @@ Deno.test("offerte e follow-up", () => {
   assertEquals(avvisiDovuti([lead("Follow-up")], a(-10)).map((x) => x.titolo), ["Tra 10 minuti: ricontatta Luca"]);
   assertEquals(avvisiDovuti([lead("Follow-up")], a(0)).map((x) => x.titolo), ["Ricontatta Luca"]);
 });
+
+Deno.test("lead nuovo: un avviso solo, subito, niente «Chiama» né «Com'è andata?»", () => {
+  const nuovo = { ...lead("Da chiamare"), arrivato: t };
+  assertEquals(avvisiDovuti([nuovo], a(0)).map((x) => [x.titolo, x.testo, x.chiave]), [["Nuovo lead: Luca Soro", "SARDABUS. Da chiamare.", "x@y.it|nuovo"]]);
+  assertEquals(avvisiDovuti([nuovo], a(3)).length, 1);
+  assertEquals(avvisiDovuti([nuovo], a(30)), []);
+  assertEquals(avvisiDovuti([nuovo], a(90)), []);
+  // Dre ha spostato la chiamata: torna a valere «Chiama» all'ora nuova
+  const spostato = { ...nuovo, data: a(120).toISOString() };
+  assertEquals(avvisiDovuti([spostato], a(120)).map((x) => x.titolo), ["Chiama Luca"]);
+});

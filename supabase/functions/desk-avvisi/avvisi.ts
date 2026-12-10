@@ -3,9 +3,11 @@
 // 10 minuti prima e all'ora segnata. Dopo ogni cosa di Dre, se non l'ha aggiornata, arriva «Com'è andata con Nome?»:
 // 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Fissata una call, «Manda il video».
 // Le offerte da preparare avvisano alla scadenza delle 48 ore.
+// 10/12, Dre: un lead appena entrato avvisa subito con «Nuovo lead»: chi e', che azienda, da chiamare.
+// Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
 // «Aggiornata» = la Data e' cambiata: quando Dre segna com'e' andata, la Data va avanti e l'avviso non e' piu' dovuto.
 
-export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string }
+export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null }
 export interface Avviso { chiave: string; chi: string; titolo: string; testo: string }
 
 // 9/12: gli stati del funnel Touris
@@ -53,6 +55,17 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
     const nome = chiamalo(l);
     const dove = (l.azienda || "").trim();
     const base = `${l.id}|${t.toISOString()}`;
+    const arrivo = l.arrivato ? new Date(l.arrivato).getTime() : NaN;
+    if (l.stato === "Da chiamare" && Math.abs(t.getTime() - arrivo) < MINUTO) {
+      const passato = adesso.getTime() - arrivo;
+      if (passato >= 0 && passato < FINESTRA) {
+        const chiP = (l.nome || "").trim();
+        // l'azienda si dice solo se aggiunge qualcosa al nome («Luigi schiano», azienda «Luigi»: niente)
+        const azienda = dove && !chiP.toLowerCase().includes(dove.toLowerCase()) ? `${dove}. ` : "";
+        out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `Nuovo lead: ${chiP || nome}`, testo: `${azienda}Da chiamare.` });
+      }
+      continue;
+    }
     const candidati: Array<{ quando: number; tipo: string; titolo: string; testo: string }> = [];
     if (l.stato === "Offerte da preparare") {
       // la scadenza delle 48 ore: un avviso solo, all'ora
