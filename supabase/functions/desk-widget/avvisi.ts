@@ -1,7 +1,7 @@
 // Quali notifiche del Desk sono da mandare adesso (9/12/2026, Dre).
 // Il calendario e' solo per le call: le cose da fare (chiamare, richiamare, ricontattare) avvisano dal Desk,
 // 10 minuti prima e all'ora segnata. Dopo ogni cosa di Dre, se non l'ha aggiornata, arriva «Com'è andata con Nome?»:
-// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Prima delle call, «Manda il video» e «Manda il promemoria» (10/12: i messaggi stanno nella Chat).
+// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Il giorno prima delle call, «Manda il video» e «Manda il promemoria» (10/12: i messaggi stanno nella Chat).
 // Le offerte da preparare avvisano alla scadenza delle 48 ore.
 // 10/12, Dre: un lead appena entrato avvisa subito con «Nuovo lead»: chi e', che azienda, da chiamare.
 // Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
@@ -15,8 +15,7 @@ const CALL = new Set(["Call conoscitiva", "Call offerta"]);
 // la call conoscitiva dura 45 minuti, quella dell'offerta un'ora
 const DURATA: Record<string, number> = { "Call conoscitiva": 45, "Call offerta": 60 };
 // 10/12, Dre: i messaggi WhatsApp li prepara la Chat del Desk (src/desk/regoleChat.ts, stesse regole di orario):
-// il video dell'ora di analisi 2 ore prima della call conoscitiva; il promemoria con il caso di Cristiano
-// la sera prima alle 18, o alle 9 dello stesso giorno se la call offerta e' dalle 13 in poi.
+// il video dell'ora di analisi e il promemoria con il caso di Cristiano il giorno lavorativo prima della call alle 18.
 // La notifica dice di mandarlo; se nella Chat e' gia' segnato come mandato (desk_chat, chiave «chat») non parte.
 
 // le ore di Roma, anche se la funzione gira in UTC
@@ -33,10 +32,13 @@ function aRoma(d: Date, giorni: number, h: number): Date {
   const scarto = (Date.UTC(vista.a, vista.m - 1, vista.g, vista.h, vista.min) - ipotesi.getTime());
   return new Date(ipotesi.getTime() - scarto);
 }
+// 10/12, Dre: «i reminder mandiamoli un giorno prima della video call»: il giorno lavorativo prima alle 18
+// (per le call del lunedi' il venerdi'), per il video e per il promemoria
 export function quandoPromemoria(call: Date): Date {
-  return partiRoma(call).h >= 13 ? aRoma(call, 0, 9) : aRoma(call, -1, 18);
+  const r = partiRoma(call);
+  const g = new Date(Date.UTC(r.a, r.m - 1, r.g)).getUTCDay();
+  return aRoma(call, g === 1 ? -3 : g === 0 ? -2 : -1, 18);
 }
-const ORA_MS = 3_600_000;
 const CHIUSI = new Set(["Vinto", "Perso"]);
 const MINUTO = 60_000;
 // un avviso si manda se la sua ora e' passata da meno di cosi' (il giro gira ogni minuto; niente arretrati vecchi)
@@ -67,6 +69,13 @@ export function chiamalo(l: LeadFoglio): string {
 
 function ora(d: Date): string {
   return d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+}
+
+// «oggi», «domani» o «lunedì», per la notifica
+function quando(t: Date, adesso: Date): string {
+  const a = partiRoma(t), b = partiRoma(adesso);
+  const giorni = Math.round((Date.UTC(a.a, a.m - 1, a.g) - Date.UTC(b.a, b.m - 1, b.g)) / 86_400_000);
+  return giorni === 0 ? "oggi" : giorni === 1 ? "domani" : t.toLocaleDateString("it-IT", { weekday: "long", timeZone: "Europe/Rome" });
 }
 
 const minuscola = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -108,13 +117,13 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
     // il messaggio della Chat: dal suo momento fino alla call (anche per una call fissata a meno di 2 ore)
     if (t.getTime() > adesso.getTime() && (l.stato === "Call conoscitiva" || l.stato === "Call offerta")) {
       const video = l.stato === "Call conoscitiva";
-      const da = video ? t.getTime() - 2 * ORA_MS : quandoPromemoria(t).getTime();
+      const da = quandoPromemoria(t).getTime();
       const tipo = video ? "video" : "promemoria";
       if (adesso.getTime() >= da) {
         out.push({
           chiave: `${base}|chat-${tipo}`, chat: `${l.id}|${tipo}|${t.toISOString()}`, chi, url: "/desk#/d/chat",
           titolo: video ? `Manda il video a ${nome}` : `Manda il promemoria a ${nome}`,
-          testo: video ? `Call alle ${ora(t)}. Il messaggio è pronto nella Chat.` : `Call ${partiRoma(t).g === partiRoma(adesso).g ? "oggi" : "domani"} alle ${ora(t)}. Il messaggio è pronto nella Chat.`,
+          testo: `Call ${quando(t, adesso)} alle ${ora(t)}. Il messaggio è pronto nella Chat.`,
         });
       }
     }

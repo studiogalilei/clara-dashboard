@@ -1,8 +1,8 @@
 // LA CHAT DEL DESK (10/12/2026). Dre: «aggiungimi una parte del menu chiamata Chat, linkata a WhatsApp, con i reminder
 // per me di inviare quelle robe, tutto ready». I messaggi nascono dai lead del foglio, gia' scritti (sempre con il lei):
-// - due ore prima della call di analisi: il video dell'ora di analisi, il link e la conferma;
-// - prima della call offerta: il link e il caso di Cristiano. Dre aveva detto 10 ore prima, ma con una call alle 15
-//   sarebbero le 5 di mattina: la sera prima alle 18, o alle 9 dello stesso giorno se la call e' di pomeriggio;
+// - il giorno lavorativo prima della call di analisi, alle 18: il video dell'ora di analisi, Meet con il link e la conferma;
+// - il giorno lavorativo prima della call offerta, alle 18: Meet con il link e il caso di Cristiano
+//   (10/12, Dre: «i reminder mandiamoli un giorno prima della video call»);
 // - a chi non risponde: un messaggio per sapere quando richiamarlo;
 // - 10/12, al lead nuovo: chi siamo, l'ora di analisi gratuita (la CTA delle ads), un orario e il link del calendario.
 // Un tocco apre WhatsApp con il testo pronto. Quali sono partiti lo ricorda la tabella desk_chat (schema_v133).
@@ -29,13 +29,12 @@ export interface Messaggio {
   testo: string
 }
 
-const ORA = 3_600_000
-
-/** Quando mandare il promemoria della call offerta: la sera prima alle 18, o alle 9 dello stesso giorno se la call e' dalle 13 in poi. */
+/** Quando mandare il messaggio prima di una call (10/12, Dre: «i reminder mandiamoli un giorno prima della video call»):
+ * il giorno lavorativo prima alle 18, quindi per le call del lunedi' il venerdi'. Vale per il video e per il promemoria. */
 export function quandoPromemoria(call: Date): Date {
   const d = new Date(call)
-  if (call.getHours() >= 13) { d.setHours(9, 0, 0, 0); return d }
-  d.setDate(d.getDate() - 1)
+  const indietro = d.getDay() === 1 ? 3 : d.getDay() === 0 ? 2 : 1
+  d.setDate(d.getDate() - indietro)
   d.setHours(18, 0, 0, 0)
   return d
 }
@@ -78,19 +77,23 @@ export function giorno(call: Date, ora: Date): string {
   return `${call.toLocaleDateString('it-IT', { weekday: 'long' })} ${call.getDate()}/${String(call.getMonth() + 1).padStart(2, '0')}`
 }
 
-export function testoVideo(l: Lead, call: Date, ora: Date): string {
-  const link = l.link ? `Il link per collegarsi è questo: ${l.link}` : "Il link per collegarsi è nell'invito che le ho mandato per mail."
-  return `${saluto(ora, nomeDiBattesimo(l))}, ci vediamo ${giorno(call, ora)} alle ${hhmm(call)} per l'ora di analisi. ` +
-    `Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: ${VIDEO_ANALISI}\n\n${link}\n\nMi conferma che ci siamo?`
+// 10/12, Dre: il promemoria parte il giorno prima e dice che si fa su Google Meet (con il link), di collegarsi
+// da un posto tranquillo, e che per un imprevisto basta scrivere e la spostiamo.
+function meet(l: Lead): string {
+  const dove = l.link ? `La call si svolge su Google Meet, a questo link: ${l.link}` : "La call si svolge su Google Meet, il link è nell'invito che le ho mandato per mail."
+  return `${dove}\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.`
 }
-
+const IMPREVISTO = 'Se nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi.'
+export function testoVideo(l: Lead, call: Date, ora: Date): string {
+  return `${saluto(ora, nomeDiBattesimo(l))}, le ricordo che ci vediamo ${giorno(call, ora)} alle ${hhmm(call)} per l'ora di analisi. ` +
+    `Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: ${VIDEO_ANALISI}\n\n${meet(l)}\n\n${IMPREVISTO} Mi conferma che ci siamo?`
+}
 export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
   const g = giorno(call, ora)
   const per = aziendaBreve(l.azienda) || 'voi'
-  const link = l.link ? `Il link è questo: ${l.link}` : "Il link è nell'invito che le ho mandato per mail."
   const fine = g === 'oggi' ? 'A più tardi.' : g === 'domani' ? 'A domani.' : 'A presto.'
-  return `${saluto(ora, nomeDiBattesimo(l))}, ${g} alle ${hhmm(call)} le presento le due proposte per ${per}. ${link}\n\n` +
-    `Intanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${fine}`
+  return `${saluto(ora, nomeDiBattesimo(l))}, le ricordo che ${g} alle ${hhmm(call)} le presento le due proposte per ${per}.\n\n${meet(l)}\n\n` +
+    `Intanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${IMPREVISTO} ${fine}`
 }
 
 export function testoNonRisponde(l: Lead, ora: Date): string {
@@ -129,7 +132,7 @@ export function messaggi(lista: Lead[], ora = new Date()): { adesso: Messaggio[]
     const call = l.data ? new Date(l.data) : null
     if (call && isNaN(call.getTime())) continue
     if (l.stato === 'Call conoscitiva' && call && call > ora) {
-      tutti.push({ chiave: `${l.id}|video|${call.toISOString()}`, tipo: 'video', lead: l, da: new Date(call.getTime() - 2 * ORA), call,
+      tutti.push({ chiave: `${l.id}|video|${call.toISOString()}`, tipo: 'video', lead: l, da: quandoPromemoria(call), call,
         cosa: "Video dell'ora di analisi", testo: testoVideo(l, call, ora) })
     } else if (l.stato === 'Call offerta' && call && call > ora) {
       tutti.push({ chiave: `${l.id}|promemoria|${call.toISOString()}`, tipo: 'promemoria', lead: l, da: quandoPromemoria(call), call,

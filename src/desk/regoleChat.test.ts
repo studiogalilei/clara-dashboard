@@ -9,28 +9,30 @@ const lead = (x: Partial<Lead>): Lead => ({
 })
 
 describe('la Chat', () => {
-  it('il video arriva 2 ore prima della call di analisi, con il link', () => {
+  it('il video arriva il giorno lavorativo prima alle 18, con Meet e il link', () => {
     const l = lead({})
-    expect(messaggi([l], new Date('2026-12-14T07:59:00+01:00')).adesso).toHaveLength(0)
-    const { adesso } = messaggi([l], new Date('2026-12-14T08:00:00+01:00'))
+    // call lunedi' 14/12 alle 10: il messaggio dal venerdi' alle 18
+    expect(messaggi([l], new Date('2026-12-11T17:59:00+01:00')).adesso).toHaveLength(0)
+    const { adesso } = messaggi([l], new Date('2026-12-11T18:00:00+01:00'))
     expect(adesso.map((m) => m.chiave)).toEqual([`x@y.it|video|${new Date(l.data).toISOString()}`])
-    expect(adesso[0].testo).toBe("Buongiorno Luca, ci vediamo oggi alle 10:00 per l'ora di analisi. Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: https://youtu.be/1h7-mwse7Gs\n\nIl link per collegarsi è questo: https://meet.google.com/abc-defg-hij\n\nMi conferma che ci siamo?")
+    expect(adesso[0].testo).toBe("Buonasera Luca, le ricordo che ci vediamo lunedì 14/12 alle 10:00 per l'ora di analisi. Le lascio un video di tre minuti che spiega come si svolge, così arriviamo già allineati: https://youtu.be/1h7-mwse7Gs\n\nLa call si svolge su Google Meet, a questo link: https://meet.google.com/abc-defg-hij\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.\n\nSe nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi. Mi conferma che ci siamo?")
     // la call e' passata: niente piu' messaggio
     expect(messaggi([l], new Date('2026-12-14T10:01:00+01:00')).adesso).toHaveLength(0)
   })
 
   it('senza link rimanda all\'invito, senza nome non inventa', () => {
     const t = testoVideo(lead({ link: '', nome: 'Esempiotour', azienda: 'Esempiotour', email: 'info@esempiotour.it' }), new Date('2026-12-11T15:00:00+01:00'), new Date('2026-12-10T17:00:00+01:00'))
-    expect(t.startsWith('Buonasera, ci vediamo domani alle 15:00')).toBe(true)
-    expect(t).toContain("Il link per collegarsi è nell'invito che le ho mandato per mail.")
+    expect(t.startsWith('Buonasera, le ricordo che ci vediamo domani alle 15:00')).toBe(true)
+    expect(t).toContain("La call si svolge su Google Meet, il link è nell'invito che le ho mandato per mail.")
   })
 
-  it('il promemoria della call offerta: la sera prima alle 18, o alle 9 se la call è di pomeriggio', () => {
+  it('il promemoria della call offerta: il giorno lavorativo prima alle 18', () => {
     expect(quandoPromemoria(new Date('2026-12-15T10:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T18:00:00+01:00').getTime())
-    expect(quandoPromemoria(new Date('2026-12-15T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-15T09:00:00+01:00').getTime())
+    expect(quandoPromemoria(new Date('2026-12-15T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-14T18:00:00+01:00').getTime())
+    expect(quandoPromemoria(new Date('2026-12-14T15:00:00+01:00')).getTime()).toBe(new Date('2026-12-11T18:00:00+01:00').getTime())
     const t = testoPromemoria(lead({ stato: 'Call offerta', azienda: 'Bus Service Di Paolo Bianchi', nome: 'Bus Service di Paolo Bianchi' }),
       new Date('2026-12-15T10:00:00+01:00'), new Date('2026-12-14T18:00:00+01:00'))
-    expect(t).toBe('Buonasera Paolo, domani alle 10:00 le presento le due proposte per Bus Service. Il link è questo: https://meet.google.com/abc-defg-hij\n\nIntanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: https://youtu.be/tduTLjykB3Y\n\nA domani.')
+    expect(t).toBe('Buonasera Paolo, le ricordo che domani alle 10:00 le presento le due proposte per Bus Service.\n\nLa call si svolge su Google Meet, a questo link: https://meet.google.com/abc-defg-hij\nLe consiglio di collegarsi da un posto tranquillo, così possiamo parlare con calma.\n\nIntanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: https://youtu.be/tduTLjykB3Y\n\nSe nel frattempo ha un imprevisto, mi scriva pure qui e la spostiamo senza problemi. A domani.')
   })
 
   it('chi non risponde ha il suo messaggio subito', () => {
@@ -40,7 +42,7 @@ describe('la Chat', () => {
   })
 
   it('in arrivo: quelli che non sono ancora da mandare', () => {
-    const { adesso, dopo } = messaggi([lead({}), lead({ id: 'b', stato: 'Da chiamare' })], new Date('2026-12-13T12:00:00+01:00'))
+    const { adesso, dopo } = messaggi([lead({}), lead({ id: 'b', stato: 'Da chiamare' })], new Date('2026-12-10T12:00:00+01:00'))
     expect(adesso).toHaveLength(0)
     expect(dopo.map((m) => m.tipo)).toEqual(['video'])
   })
