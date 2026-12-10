@@ -6,6 +6,7 @@
 // 8/12, Dre: «il desk mi servira' solo per gestire i lead Meta»: nel menu c'e' solo Lead. Persone (il funnel con
 // Expandi, trial scaduto) e' tolta; i post automatici continuano a uscire da soli e si vedono ancora a #/d/post.
 // 9/12, Dre: tre voci con l'icona, sul telefono in una barra in basso: Da seguire, Vinti e persi, LinkedIn (i post).
+// 10/12, Dre: la voce S.A., il Sales Assistant: scrive e allega, la routine di Claude fa e risponde (Sa.tsx).
 // 10/12, Dre: una voce Chat, con i messaggi WhatsApp da mandare ai lead gia' pronti (Chat.tsx).
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -15,11 +16,13 @@ import { Icona, type NomeIcona } from '../ui/pezzi'
 import Linkedin from './Linkedin'
 import Lead from './Lead'
 import Chat from './Chat'
+import Sa from './Sa'
 
-type Voce = 'lead' | 'chat' | 'chiusi' | 'linkedin'
+type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
   { voce: 'chat', nome: 'Chat', icona: 'whatsapp' },
+  { voce: 'sa', nome: 'S.A.', icona: 'assistente' },
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
   { voce: 'linkedin', nome: 'LinkedIn', icona: 'linkedin' },
 ]
@@ -29,6 +32,7 @@ function leggi(): Voce {
   if (/^#\/d\/(post|linkedin)/.test(h)) return 'linkedin'
   if (/^#\/d\/chiusi/.test(h)) return 'chiusi'
   if (/^#\/d\/chat/.test(h)) return 'chat'
+  if (/^#\/d\/sa/.test(h)) return 'sa'
   return 'lead'
 }
 
@@ -72,7 +76,7 @@ export default function Desk() {
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : <Lead chiusi={voce === 'chiusi'} />}
+        {voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} />}
       </main>
 
       <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-40 border-t border-bordo bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
