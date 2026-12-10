@@ -14,22 +14,25 @@ import {
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
-// 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso».
+// 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso» (10/12: «Da chiamare» bianco su giallo).
 const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
 const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
+// 10/12, Dre: «Da chiamare» bianco su giallo, che si vede subito chi c'e' da sentire
+const GIALLO = 'bg-giallo-segno text-white border border-giallo-segno'
 const TONO: Record<Stato, string> = {
-  'Da chiamare': VERDE, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
+  'Da chiamare': GIALLO, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
   'Follow-up': VERDE, 'Vinto': VERDE, 'Non risponde': ROSSO, 'Perso': ROSSO,
 }
 // nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
 const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
 const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
+const SCELTO_GIALLO = 'bg-giallo-segno text-white ring-1 ring-giallo-segno'
 const SCELTO: Record<Stato, string> = {
-  'Da chiamare': SCELTO_VERDE, 'Call conoscitiva': SCELTO_VERDE, 'Offerte da preparare': SCELTO_VERDE, 'Call offerta': SCELTO_VERDE,
+  'Da chiamare': SCELTO_GIALLO, 'Call conoscitiva': SCELTO_VERDE, 'Offerte da preparare': SCELTO_VERDE, 'Call offerta': SCELTO_VERDE,
   'Follow-up': SCELTO_VERDE, 'Vinto': SCELTO_VERDE, 'Non risponde': SCELTO_ROSSO, 'Perso': SCELTO_ROSSO,
 }
 const PUNTO: Record<Stato, string> = {
-  'Da chiamare': 'bg-ok-segno', 'Call conoscitiva': 'bg-ok-segno', 'Offerte da preparare': 'bg-ok-segno', 'Call offerta': 'bg-ok-segno',
+  'Da chiamare': 'bg-giallo-segno', 'Call conoscitiva': 'bg-ok-segno', 'Offerte da preparare': 'bg-ok-segno', 'Call offerta': 'bg-ok-segno',
   'Follow-up': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Perso': 'bg-no-segno',
 }
 
