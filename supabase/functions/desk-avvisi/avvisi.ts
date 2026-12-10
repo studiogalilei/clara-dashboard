@@ -1,7 +1,7 @@
 // Quali notifiche del Desk sono da mandare adesso (9/12/2026, Dre).
 // Il calendario e' solo per le call: le cose da fare (chiamare, richiamare, ricontattare) avvisano dal Desk,
 // 10 minuti prima e all'ora segnata. Dopo ogni cosa di Dre, se non l'ha aggiornata, arriva «Com'è andata con Nome?»:
-// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Il giorno prima delle call, «Manda il video» e «Manda il promemoria» (10/12: i messaggi stanno nella Chat).
+// 30 minuti dopo l'ora per le chiamate, 30 minuti dopo la fine per le call. Prima delle call, «Manda il video» o «Manda il promemoria» 24 ore prima e «Manda il link» un'ora prima (10/12: i messaggi stanno nella Chat).
 // Le offerte da preparare avvisano alla scadenza delle 48 ore.
 // 10/12, Dre: un lead appena entrato avvisa subito con «Nuovo lead»: chi e', che azienda, da chiamare.
 // Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
