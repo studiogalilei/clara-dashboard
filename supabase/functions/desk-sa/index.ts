@@ -10,12 +10,15 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ROUTINE = Deno.env.get("SA_ROUTINE_ID") ?? "trig_01UF1XsyR5SZxi9fasBkRnVd";
-const TOKEN = Deno.env.get("SA_ROUTINE_TOKEN") ?? "";
+const TOKEN = (Deno.env.get("SA_ROUTINE_TOKEN") ?? "").trim();
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-const rispondi = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const rispondi = (o: unknown, status = 200) => {
+  console.log("desk-sa", JSON.stringify(o));
+  return new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -33,5 +36,7 @@ Deno.serve(async (req) => {
     },
     body: JSON.stringify({ text: "C'e' un messaggio nuovo nella zona S.A. del Desk." }),
   });
-  return rispondi({ ok: r.ok, subito: r.ok, stato: r.status });
+  // la risposta di Anthropic dice perche' non e' partita (token sbagliato, routine diversa); il token non c'e' mai
+  const dettaglio = r.ok ? "" : (await r.text()).slice(0, 300);
+  return rispondi({ ok: r.ok, subito: r.ok, stato: r.status, token_lungo: TOKEN.length, dettaglio });
 });
