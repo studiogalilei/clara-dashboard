@@ -11,7 +11,8 @@ import type { Lead } from './datiLead'
 
 export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
 export const VIDEO_CRISTIANO = 'https://youtu.be/tduTLjykB3Y'
-export const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
+// 14/12, Dre: le call le fa Matteo, Dre le fissa. Il calendario e' quello di Matteo.
+export const LINK_CAL = 'https://calendly.com/matteo-studiogalilei/30min'
 // come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator»
 const CHI_SONO = 'sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator'
 
@@ -121,7 +122,7 @@ export function testoNuovo(l: Lead, ora: Date): string {
   const p = propostaCall(ora)
   return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita. ` +
     `Le andrebbe bene ${giorno(p, ora)} alle ${hhmm(p)}?\n\n` +
-    `Se preferisce un altro momento, qui trova i miei orari liberi e può scegliere lei: ${LINK_CAL}`
+    `Se preferisce un altro momento, qui trova gli orari liberi e può scegliere lei: ${LINK_CAL}`
 }
 
 /** Ha compilato il modulo: i lead messi a mano dal Desk (LinkedIn, WhatsApp, telefono...) no, e il messaggio non fa per loro. */
