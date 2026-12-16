@@ -16,7 +16,8 @@ export interface Versione {
 
 export interface Post {
   id: string
-  origine: 'auto' | 'mio'
+  origine: 'auto' | 'mio' | 'jay'
+  perche?: string | null
   creato_il: string
   aggiornato_il: string
   stato: StatoPost
@@ -31,7 +32,7 @@ export interface Post {
   errore: string | null
 }
 
-const CAMPI = 'id, origine, creato_il, aggiornato_il, stato, dettato, foto, richiesta, versioni, scelta, testo, uscita_il, pubblicato_il, errore'
+const CAMPI = 'id, origine, perche, creato_il, aggiornato_il, stato, dettato, foto, richiesta, versioni, scelta, testo, uscita_il, pubblicato_il, errore'
 
 /** Il calendario: i post da oggi in poi (e quelli usciti oggi), in ordine di uscita. */
 export async function leggiPost(): Promise<Post[]> {

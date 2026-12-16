@@ -15,6 +15,7 @@ const TABELLE: Record<string, Riga[]> = {
     post('d0', 0, 'auto', 'Immaginate un\'azienda di noleggio con dodici mezzi e un solo foglio Excel.\n\nOgni mattina qualcuno apre il foglio e chiama gli autisti uno per uno.\n\nEsempio della demo.\n\nDa voi chi tiene il calendario dei mezzi?', 'pubblicato'),
     post('d2', 2, 'auto', 'Un\'ora al giorno a ricopiare ordini fa 220 ore l\'anno, se i giorni di lavoro sono 220.\n\nEsempio della demo.'),
     post('d4', 4, 'auto', '', 'da_scrivere'),
+    { ...post('d1', 1, 'jay', 'Ieri un titolare mi ha detto: «il mio gestionale lo apro solo per stampare le bolle».\n\nEsempio della demo: un post preparato da Jay.'), perche: 'Dolore vero da una call di martedì, pilastro gestionale. (esempio della demo)' },
     post('d3', 3, 'auto', 'Tre settimane fa un titolare mi ha detto che il suo preventivo passa da quattro mani.\n\nEsempio della demo: una storia scritta dal sistema, da rivedere.', 'bozza'),
   ],
   linkedin_lead: [
@@ -22,6 +23,17 @@ const TABELLE: Record<string, Riga[]> = {
     { id: 'l2', profilo: 'https://www.linkedin.com/in/esempio-2', nome: 'Giulia', cognome: 'Esempio', titolo: 'CEO', azienda: 'Esempio Travel', stato: 'accettato', accettato_il: alle(-6, 9), risposto_il: null, ultima_risposta: null, documento: 'documenti/demo-2.pdf', documento_nome: 'Gestionale Operativo AI - Esempio Travel.pdf', doc_stato: 'pronto', doc_errore: null, documento_aperto_il: alle(-1, 18), aperture: 2, taglia: 'medio', taglia_perche: 'Esempio della demo: una sede, gestionale con app.' },
     { id: 'l3', profilo: 'https://www.linkedin.com/in/esempio-3', nome: 'Luca', cognome: 'Esempio', titolo: 'Fondatore', azienda: 'Esempio Tour', stato: 'accettato', accettato_il: alle(-2, 11), risposto_il: null, ultima_risposta: null, documento: null, documento_nome: null, doc_stato: 'in_corso', doc_errore: null, documento_aperto_il: null, aperture: 0 },
     { id: 'l4', profilo: 'https://www.linkedin.com/in/esempio-4', nome: 'Sara', cognome: 'Esempio', titolo: 'Amministratrice', azienda: 'Esempio Viaggi Srl', stato: 'in_campagna', accettato_il: null, risposto_il: null, ultima_risposta: null, documento: null, documento_nome: null, doc_stato: null, doc_errore: null, documento_aperto_il: null, aperture: 0 },
+  ],
+  jay_stato: [{ id: 1, in_pausa: false, pausa_il: null, ultimo_contatto: alle(0, 7, 12), chiave_creata_il: alle(-2, 18) }],
+  jay_conversazioni: [
+    { id: 'j1', persona: 'Marco Esempio', azienda: 'Noleggi Esempio Srl', link: 'https://www.linkedin.com/in/esempio-1', fase: 'call', ultimo_messaggio: 'Va bene giovedì alle 11? (esempio della demo)', prossimo_passo: 'Call giovedì 11:00, in calendario', aggiornato_il: alle(0, 6, 40) },
+    { id: 'j2', persona: 'Giulia Esempio', azienda: 'Trasporti Esempio', link: null, fase: 'obiezione', ultimo_messaggio: 'Abbiamo già un gestionale, ma non parla con niente. (esempio della demo)', prossimo_passo: 'Mandare il caso del prima e dopo', aggiornato_il: alle(-1, 17, 5) },
+    { id: 'j3', persona: 'Luca Esempio', azienda: 'Consegne Esempio', link: null, fase: 'dm', ultimo_messaggio: '', prossimo_passo: 'Aspettare la risposta fino a lunedì', aggiornato_il: alle(-2, 10, 0) },
+  ],
+  jay_diario: [
+    { id: 'v1', creato_il: alle(0, 7, 10), tipo: 'fatto', testo: 'Programmato il post di mercoledì sulla lavagna del prima e dopo. (esempio della demo)', link: null },
+    { id: 'v2', creato_il: alle(-1, 19, 0), tipo: 'imparato', testo: 'I post con una frase vera da una call portano più risposte dei numeri. (esempio della demo)', link: null },
+    { id: 'v3', creato_il: alle(-1, 19, 1), tipo: 'taglio', testo: 'Tolgo le checklist: zero conversazioni in due settimane. (esempio della demo)', link: null },
   ],
   linkedin_profilo: [{ utente: 'demo', nome: 'Dre', ruolo: 'Fondatore di Studio Galilei', temi: 'gestionali su misura' }],
   linkedin_persone: [
@@ -82,6 +94,9 @@ export const demoClient = {
       if (r) { r.uscita_il = q; r.stato = 'programmato'; r.testo = r.testo ?? r.dettato }
       return Promise.resolve({ data: { ok: true, uscita_il: q }, error: null })
     }
+    if (nome === 'jay_pausa') { TABELLE.jay_stato[0].in_pausa = Boolean(args?.attiva); TABELLE.jay_stato[0].pausa_il = args?.attiva ? new Date().toISOString() : null; return Promise.resolve({ data: null, error: null }) }
+    if (nome === 'jay_nuova_chiave') { TABELLE.jay_stato[0].chiave_creata_il = new Date().toISOString(); return Promise.resolve({ data: 'jay_chiave_finta_della_demo', error: null }) }
+    if (nome === 'jay_revoca') { TABELLE.jay_stato[0].chiave_creata_il = null; return Promise.resolve({ data: null, error: null }) }
     return Promise.resolve({ data: null, error: null })
   },
   functions: { async invoke() { return { data: { ok: true, demo: true }, error: null } } },

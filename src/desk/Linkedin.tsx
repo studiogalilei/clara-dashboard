@@ -11,6 +11,7 @@ import {
   cambiaFotoPost, cambiaOra, caricaFoto, collegaLinkedin, leggiCollegamento, leggiPost, leggiProfilo, leggiUno, nuovoPost, programma, salvaProfilo, salvaTesto,
   scarta, urlFoto, useAscoltaPost, useDettatura, type Post, type Profilo,
 } from './datiLinkedin'
+import Jay from './Jay'
 
 const GIORNI = 21
 
@@ -219,6 +220,7 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
   const titolo = p.uscita_il ? new Date(p.uscita_il).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Post'
   return (
     <Foglio titolo={titolo.charAt(0).toUpperCase() + titolo.slice(1)} chiudi={() => { window.clearTimeout(salva.current); void salvaTesto(p.id, p.scelta ?? 0, testo).then(rifai); chiudi() }}>
+      {p.origine === 'jay' && p.perche && <p className="mb-3 rounded-xl bg-loro-fondo px-3 py-2 text-[14px] text-inchiostro"><span className="font-bold text-loro-testo">Perché, secondo Jay.</span> {p.perche}</p>}
       {p.foto && <FotoPost percorso={p.foto} className="mb-3 aspect-[3/2] w-full rounded-xl bg-white object-contain" />}
       <textarea ref={area} value={testo} onChange={(e) => cambia(e.target.value)} rows={4} aria-label="Testo del post"
                 className="w-full resize-none overflow-hidden rounded-xl border border-bordo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro focus:border-blu-scuro focus:outline-none" />
@@ -260,7 +262,8 @@ function Giorno({ giorno, p, apri }: { giorno: Date; p: Post | undefined; apri: 
                   <span className="flex items-center justify-between px-4 py-3 text-[14px] font-semibold text-blu-scuro">
                     Leggi e modifica
                     {p.stato === 'bozza' ? <span className="rounded-full bg-attesa-fondo px-2 py-0.5 text-[12px] text-attesa-testo">da rivedere</span>
-                      : p.origine === 'mio' && <span className="rounded-full bg-noi-fondo px-2 py-0.5 text-[12px] text-noi-testo">tuo</span>}
+                      : p.origine === 'mio' ? <span className="rounded-full bg-noi-fondo px-2 py-0.5 text-[12px] text-noi-testo">tuo</span>
+                      : p.origine === 'jay' && <span className="rounded-full bg-loro-fondo px-2 py-0.5 text-[12px] text-loro-testo">Jay</span>}
                   </span>
                 </>
               )}
@@ -337,7 +340,8 @@ export default function Linkedin() {
 
   return (
     <div className="mx-auto max-w-5xl pb-10">
-      <div className="mx-auto max-w-2xl">
+      <Jay avvisa={avvisa} />
+      <div className="mx-auto mt-8 max-w-2xl">
         <Compositore profilo={profilo} apriProfilo={() => setModProfilo(true)} avvisa={avvisa} rifai={ricarica} />
         <Collegamento avvisa={avvisa} />
       </div>
