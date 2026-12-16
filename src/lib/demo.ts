@@ -102,5 +102,7 @@ export const demoClient = {
     signOut: async () => ({}),
     signInWithPassword: async () => ({ error: null }),
     signInWithOAuth: async () => ({ error: null }),
+    resetPasswordForEmail: async () => ({ data: {}, error: null }),
+    updateUser: async () => ({ data: { user: null }, error: null }),
   },
 }

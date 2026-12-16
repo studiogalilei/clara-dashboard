@@ -3,13 +3,28 @@ import { supabase } from './lib/supabase'
 
 // LA PORTA del LinkedIn Desk (27/11/2026): si entra con Google, con la mail @studiogalilei.com, o con la password.
 // Dal Desk di prima: niente permessi in piu' (Gmail, Calendar, Drive servivano all'outbound, che non c'e' piu').
+// 16/12, Dre: «imposta la password dimenticata, cosi' posso fare in autonomia». Il link della mail riporta al Desk,
+// che chiede la password nuova (NuovaPassword). Se il link e' scaduto, Supabase torna qui con l'errore nell'indirizzo.
+
+const linkScaduto = typeof window !== 'undefined' && /error_code=otp_expired|error=access_denied/.test(window.location.hash)
 
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(linkScaduto ? 'Il link per la password è scaduto o è già stato usato. Chiedine uno nuovo.' : null)
+  const [ok, setOk] = useState<string | null>(null)
+  const [recupero, setRecupero] = useState(linkScaduto)
   const [busy, setBusy] = useState(false)
-  const [conPassword, setConPassword] = useState(false)
+  const [conPassword, setConPassword] = useState(linkScaduto)
+
+  async function mandaLink(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true); setErr(null); setOk(null)
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname })
+    if (error) setErr(/rate|limit|seconds/i.test(error.message) ? 'Hai chiesto troppi link di fila. Riprova fra un\'ora.' : 'Il link non è partito: ' + error.message)
+    else setOk('Ti ho mandato una mail con il link. Aprila da questo dispositivo, e se non la vedi controlla lo spam.')
+    setBusy(false)
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -46,7 +61,21 @@ export default function Login() {
             Entra con la password
           </button>
         ) : (
-          <form onSubmit={submit} className="mt-5 border-t border-bordo pt-4">
+          recupero ? (
+          <form key="recupero" onSubmit={mandaLink} className="mt-5 border-t border-bordo pt-4">
+            <p className="mb-3 text-[14px] text-inchiostro">Scrivi la tua mail: ti arriva un link per sceglierne una nuova.</p>
+            <input type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                   className="mb-3.5 w-full rounded-xl border border-bordo px-3 py-2.5 text-[16px] outline-none focus:border-blu-scuro" />
+            {ok && <p role="status" className="mb-3 text-[14px] text-navy">{ok}</p>}
+            <button type="submit" disabled={busy} className="min-h-11 w-full rounded-full border border-bordo text-[15px] font-bold text-navy hover:border-navy disabled:opacity-50">
+              {busy ? 'Un attimo…' : ok ? 'Manda di nuovo' : 'Mandami il link'}
+            </button>
+            <button type="button" onClick={() => { setRecupero(false); setErr(null); setOk(null) }} className="mt-2 min-h-11 w-full text-[14px] font-semibold text-tenue hover:text-inchiostro">
+              Torna alla password
+            </button>
+          </form>
+        ) : (
+          <form key="entra" onSubmit={submit} className="mt-5 border-t border-bordo pt-4">
             <input type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
                    className="mb-2.5 w-full rounded-xl border border-bordo px-3 py-2.5 text-[16px] outline-none focus:border-blu-scuro" />
             <input type="password" required placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
@@ -54,7 +83,11 @@ export default function Login() {
             <button type="submit" disabled={busy} className="min-h-11 w-full rounded-full border border-bordo text-[15px] font-bold text-navy hover:border-navy disabled:opacity-50">
               {busy ? 'Accesso…' : 'Entra'}
             </button>
+            <button type="button" onClick={() => { setRecupero(true); setErr(null) }} className="mt-2 min-h-11 w-full text-[14px] font-semibold text-tenue hover:text-inchiostro">
+              Password dimenticata?
+            </button>
           </form>
+        )
         )}
       </div>
     </div>

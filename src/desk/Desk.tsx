@@ -7,11 +7,13 @@
 // Expandi, trial scaduto) e' tolta; i post automatici continuano a uscire da soli e si vedono ancora a #/d/post.
 // 9/12, Dre: tre voci con l'icona, sul telefono in una barra in basso: Da seguire, Vinti e persi, LinkedIn (i post).
 // 10/12, Dre: la voce S.A., il Sales Assistant: scrive e allega, la routine di Claude fa e risponde (Sa.tsx).
+// 16/12, Dre: la password dimenticata. Dal link della mail (o da #/d/password) si apre NuovaPassword.
 // 10/12, Dre: una voce Chat, con i messaggi WhatsApp da mandare ai lead gia' pronti (Chat.tsx).
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
+import { supabase, arrivoDaRecupero } from '../lib/supabase'
 import Login from '../Login'
+import NuovaPassword from './NuovaPassword'
 import { Icona, type NomeIcona } from '../ui/pezzi'
 import Linkedin from './Linkedin'
 import Lead from './Lead'
@@ -40,20 +42,22 @@ export default function Desk() {
   const [session, setSession] = useState<Session | null>(null)
   const [pronta, setPronta] = useState(false)
   const [voce, setVoce] = useState<Voce>(leggi)
+  const [password, setPassword] = useState(() => arrivoDaRecupero || /^#\/d\/password/.test(window.location.hash))
 
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setPronta(true) })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => { setSession(s); if (e === 'PASSWORD_RECOVERY') setPassword(true) })
     return () => sub?.subscription.unsubscribe()
   }, [])
   useEffect(() => {
-    const cambia = () => setVoce(leggi())
+    const cambia = () => { setVoce(leggi()); if (/^#\/d\/password/.test(window.location.hash)) setPassword(true) }
     window.addEventListener('hashchange', cambia)
     return () => window.removeEventListener('hashchange', cambia)
   }, [])
 
   if (!pronta) return <div className="min-h-dvh bg-fondo" />
   if (!session) return <Login />
+  if (password) return <NuovaPassword onFatto={() => { setPassword(false); window.location.hash = '#/d/lead' }} />
 
   return (
     <div className="min-h-dvh bg-fondo text-inchiostro lg:flex">
@@ -72,7 +76,8 @@ export default function Desk() {
             </li>
           ))}
         </ul>
-        <button type="button" onClick={() => void supabase.auth.signOut()} className="mt-auto min-h-11 rounded-xl px-3.5 text-left text-[13px] font-semibold text-white/70 hover:text-white">Esci</button>
+        <a href="#/d/password" className="mt-auto flex min-h-11 items-center rounded-xl px-3.5 text-[13px] font-semibold text-white/70 hover:text-white">Cambia password</a>
+        <button type="button" onClick={() => void supabase.auth.signOut()} className="min-h-11 rounded-xl px-3.5 text-left text-[13px] font-semibold text-white/70 hover:text-white">Esci</button>
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
