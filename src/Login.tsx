@@ -6,7 +6,12 @@ import { supabase } from './lib/supabase'
 // 16/12, Dre: «imposta la password dimenticata, cosi' posso fare in autonomia». Il link della mail riporta al Desk,
 // che chiede la password nuova (NuovaPassword). Se il link e' scaduto, Supabase torna qui con l'errore nell'indirizzo.
 
-const linkScaduto = typeof window !== 'undefined' && /error_code=otp_expired|error=access_denied/.test(window.location.hash)
+// 21/12: sul dominio il Desk ha indirizzi puliti (/desk/chat): l'accesso torna sempre a /desk, l'indirizzo che
+// Supabase conosce; altrove (github.io) torna alla pagina com'era.
+const ritorno = () => window.location.origin +
+  (/^\/desk(\/|$)/.test(window.location.pathname) ? '/desk' : window.location.pathname)
+
+const linkScaduto =typeof window !== 'undefined' && /error_code=otp_expired|error=access_denied/.test(window.location.hash)
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -20,7 +25,7 @@ export default function Login() {
   async function mandaLink(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true); setErr(null); setOk(null)
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname })
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: ritorno() })
     if (error) setErr(/rate|limit|seconds/i.test(error.message) ? 'Hai chiesto troppi link di fila. Riprova fra un\'ora.' : 'Il link non è partito: ' + error.message)
     else setOk('Ti ho mandato una mail con il link. Aprila da questo dispositivo, e se non la vedi controlla lo spam.')
     setBusy(false)
@@ -38,7 +43,7 @@ export default function Login() {
     setBusy(true); setErr(null)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin + window.location.pathname, queryParams: { hd: 'studiogalilei.com' } },
+      options: { redirectTo: ritorno(), queryParams: { hd: 'studiogalilei.com' } },
     })
     if (error) { setErr('Google non ha risposto: ' + error.message); setBusy(false) }
   }
