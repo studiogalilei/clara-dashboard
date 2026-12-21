@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messaggi, nomeDiBattesimo, numeroWhatsapp, propostaCall, quandoPromemoria, testoNuovo, testoPromemoria, testoUnOra, testoVideo } from './regoleChat'
+import { messaggi, nomeDiBattesimo, settoreDi, numeroWhatsapp, propostaCall, quandoPromemoria, testoNuovo, testoPromemoria, testoUnOra, testoVideo } from './regoleChat'
 import type { Lead } from './datiLead'
 
 const lead = (x: Partial<Lead>): Lead => ({
@@ -79,5 +79,17 @@ describe('la Chat', () => {
     expect(testoNuovo(l, new Date('2026-12-11T16:00:00+01:00'))).toContain('Le andrebbe bene lunedì 14/12 alle 15:00?')
     // toccato da Dre (la Data e' cambiata): non e' piu' nuovo
     expect(messaggi([{ ...l, data: '2026-12-11T10:00:00+01:00' }], new Date('2026-12-10T09:05:00+01:00')).adesso).toHaveLength(0)
+  })
+})
+
+describe('i lead delle landing per settore (21/12)', () => {
+  const ora = new Date(2026, 11, 21, 9, 0)
+  it('chi arriva da una landing di settore riceve Studio Galilei, il tour operator resta Touris', () => {
+    const impianti = lead({ nome: 'Mario Rossi', problema: 'Impianti. tecnici: 5. Rapportini su carta', da_dove: '' })
+    expect(settoreDi(impianti)).toBe('Impianti')
+    expect(testoNuovo(impianti, ora)).toContain('sono Dramane di Studio Galilei, gestionali su misura per le aziende')
+    const touris = lead({ nome: 'Mario Rossi', problema: 'Preventivi su Excel', da_dove: '' })
+    expect(settoreDi(touris)).toBe('')
+    expect(testoNuovo(touris, ora)).toContain('Studio Galilei Touris')
   })
 })

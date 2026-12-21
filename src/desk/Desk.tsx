@@ -9,6 +9,9 @@
 // 10/12, Dre: la voce S.A., il Sales Assistant: scrive e allega, la routine di Claude fa e risponde (Sa.tsx).
 // 16/12, Dre: la password dimenticata. Dal link della mail (o da #/d/password) si apre NuovaPassword.
 // 10/12, Dre: una voce Chat, con i messaggi WhatsApp da mandare ai lead gia' pronti (Chat.tsx).
+// 21/12, Dre: «collegalo al dominio e fallo navigare clean». Su www.studiogalilei.com gli indirizzi sono puliti:
+// /desk/lead, /desk/chat, /desk/sa, /desk/chiusi, /desk/linkedin (next.config.ts del sito li serve). I vecchi
+// #/d/... (notifiche, widget, segnalibri) portano li'. Sulla copia di github.io resta il cancelletto.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, arrivoDaRecupero } from '../lib/supabase'
@@ -29,8 +32,20 @@ const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'linkedin', nome: 'LinkedIn', icona: 'linkedin' },
 ]
 
+const PULITO = /^\/desk(\/|$)/.test(window.location.pathname)
+const VOCI_PULITE = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post)$/
+// all'apertura, un vecchio #/d/chat diventa /desk/chat (gli altri cancelletti, come il ritorno da LinkedIn, restano)
+if (PULITO) {
+  const m = VOCI_PULITE.exec(window.location.hash)
+  if (m) window.history.replaceState(null, '', '/desk/' + m[1] + window.location.search)
+}
+/** L'indirizzo della voce: /desk/chat sul dominio, #/d/chat altrove. */
+const indirizzo = (v: string) => (PULITO ? '/desk/' + v : '#/d/' + v)
+
 function leggi(): Voce {
-  const h = window.location.hash
+  const h = window.location.hash.startsWith('#/d/') || !PULITO
+    ? window.location.hash
+    : '#/d/' + window.location.pathname.replace(/^\/desk\/?/, '')
   if (/^#\/d\/(post|linkedin)/.test(h)) return 'linkedin'
   if (/^#\/d\/chiusi/.test(h)) return 'chiusi'
   if (/^#\/d\/chat/.test(h)) return 'chat'
@@ -52,12 +67,25 @@ export default function Desk() {
   useEffect(() => {
     const cambia = () => { setVoce(leggi()); if (/^#\/d\/password/.test(window.location.hash)) setPassword(true) }
     window.addEventListener('hashchange', cambia)
-    return () => window.removeEventListener('hashchange', cambia)
+    window.addEventListener('popstate', cambia)
+    return () => { window.removeEventListener('hashchange', cambia); window.removeEventListener('popstate', cambia) }
   }, [])
+
+  /** Cambia voce senza ricaricare: sul dominio l'indirizzo pulito, altrove il cancelletto. */
+  const vai = (v: Voce) => {
+    if (PULITO) window.history.pushState(null, '', indirizzo(v))
+    else window.location.hash = '#/d/' + v
+    setVoce(v)
+  }
+  const clic = (v: Voce) => (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+    e.preventDefault()
+    vai(v)
+  }
 
   if (!pronta) return <div className="min-h-dvh bg-fondo" />
   if (!session) return <Login />
-  if (password) return <NuovaPassword onFatto={() => { setPassword(false); window.location.hash = '#/d/lead' }} />
+  if (password) return <NuovaPassword onFatto={() => { setPassword(false); vai('lead') }} />
 
   return (
     <div className="min-h-dvh bg-fondo text-inchiostro lg:flex">
@@ -69,7 +97,7 @@ export default function Desk() {
         <ul className="space-y-1">
           {VOCI.map((v) => (
             <li key={v.voce}>
-              <a href={`#/d/${v.voce}`} aria-current={voce === v.voce ? 'page' : undefined}
+              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={voce === v.voce ? 'page' : undefined}
                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[14px] font-semibold ${voce === v.voce ? 'bg-white text-navy' : 'text-white/85 hover:bg-white/10'}`}>
                 <Icona nome={v.icona} className="h-[18px] w-[18px]" /> {v.nome}
               </a>
@@ -88,7 +116,7 @@ export default function Desk() {
         <ul className="mx-auto flex max-w-md">
           {VOCI.map((v) => (
             <li key={v.voce} className="flex-1">
-              <a href={`#/d/${v.voce}`} aria-current={voce === v.voce ? 'page' : undefined}
+              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={voce === v.voce ? 'page' : undefined}
                  className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors duration-150 ${voce === v.voce ? 'text-blu-scuro' : 'text-spento'}`}>
                 <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150 ${voce === v.voce ? 'bg-noi-fondo' : ''}`}>
                   <Icona nome={v.icona} className="h-[22px] w-[22px]" />

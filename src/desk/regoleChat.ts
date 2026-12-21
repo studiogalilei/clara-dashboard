@@ -13,8 +13,18 @@ export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
 export const VIDEO_CRISTIANO = 'https://youtu.be/tduTLjykB3Y'
 // 14/12, Dre: le call le fa Matteo, Dre le fissa. Il calendario e' quello di Matteo.
 export const LINK_CAL = 'https://calendly.com/matteo-studiogalilei/30min'
-// come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator»
-const CHI_SONO = 'sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator'
+// come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator».
+// 21/12: nel foglio entrano anche i lead delle landing per settore del sito nuovo (impianti, cantine...): la colonna
+// «Cosa fa perdere tempo» comincia col settore. A loro Dre si presenta come Studio Galilei.
+const SETTORI = ['Noleggio container', 'Carpenteria metallica', 'Serramenti e infissi', 'Arredo su misura', 'Impresa edile',
+  'Impianti', 'Fotovoltaico', 'Assistenza tecnica', 'Trasporti e logistica', 'Meccanica contoterzi', 'Cantine']
+/** Il settore della landing da cui e' arrivato; vuoto per i tour operator (Touris) e per i lead messi a mano. */
+export function settoreDi(l: Lead): string {
+  return SETTORI.find((s) => (l.problema || '').startsWith(s + '.') || l.problema === s) ?? ''
+}
+const chiSono = (l: Lead) => settoreDi(l)
+  ? 'sono Dramane di Studio Galilei, gestionali su misura per le aziende'
+  : 'sono Dramane di Studio Galilei Touris, gestionali su misura per tour operator'
 
 export type Tipo = 'nuovo' | 'video' | 'promemoria' | 'unora' | 'nonrisponde'
 
@@ -96,7 +106,7 @@ export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
   const per = aziendaBreve(l.azienda) || 'voi'
   const fine = g === 'oggi' ? 'A più tardi.' : g === 'domani' ? 'A domani.' : 'A presto.'
   return `${saluto(ora, nomeDiBattesimo(l))}, le ricordo che ${g} alle ${hhmm(call)} le presento le due proposte per ${per}.\n\n${meet(l)}\n\n` +
-    `Intanto le lascio la storia di Cristiano, un tour operator come voi che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${IMPREVISTO} ${fine}`
+    `Intanto le lascio la storia di Cristiano, ${settoreDi(l) ? 'un imprenditore' : 'un tour operator come voi'} che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${IMPREVISTO} ${fine}`
 }
 export function testoUnOra(l: Lead, _call: Date, ora: Date): string {
   const cosa = l.stato === 'Call offerta' ? `le presento le due proposte per ${aziendaBreve(l.azienda) || 'voi'}` : "ci vediamo per l'ora di analisi"
@@ -105,7 +115,7 @@ export function testoUnOra(l: Lead, _call: Date, ora: Date): string {
 }
 
 export function testoNonRisponde(l: Lead, ora: Date): string {
-  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. L'ho cercata per l'ora di analisi gratuita che ha richiesto sul nostro sito. ` +
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${chiSono(l)}. L'ho cercata per l'ora di analisi gratuita che ha richiesto sul nostro sito. ` +
     'Quando le è comodo che la richiami?'
 }
 
@@ -120,7 +130,7 @@ export function propostaCall(ora: Date): Date {
 
 export function testoNuovo(l: Lead, ora: Date): string {
   const p = propostaCall(ora)
-  return `${saluto(ora, nomeDiBattesimo(l))}, ${CHI_SONO}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita. ` +
+  return `${saluto(ora, nomeDiBattesimo(l))}, ${chiSono(l)}. Ho visto che ha compilato il modulo sul nostro sito e le scrivo per l'ora di analisi gratuita. ` +
     `Le andrebbe bene ${giorno(p, ora)} alle ${hhmm(p)}?\n\n` +
     `Se preferisce un altro momento, qui trova gli orari liberi e può scegliere lei: ${LINK_CAL}`
 }
