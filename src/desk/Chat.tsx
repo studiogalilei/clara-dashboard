@@ -7,6 +7,7 @@ import { useAvviso, useDati } from '../ui/uso'
 import { apriWhatsapp, giorno, messaggi, type Messaggio } from './regoleChat'
 import { annullaInviato, leggiInviati, segnaInviato } from './datiChat'
 import { leggiLead, ricordata } from './datiLead'
+import { aggancia, leggiCalendario } from './datiCall'
 
 const hhmm = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 const nome = (m: Messaggio) => m.lead.nome || m.lead.azienda || m.lead.telefono
@@ -51,13 +52,15 @@ export default function Chat() {
   const prima = useMemo(() => ricordata(), [])
   const lead = useDati(leggiLead)
   const inviati = useDati(leggiInviati)
+  // 21/12, strada A: le date delle call vengono dal calendario
+  const calendario = useDati(leggiCalendario)
   const { mostra, vista } = useAvviso()
   const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
   useEffect(() => { const t = window.setInterval(() => ridisegna((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
 
   const ora = new Date()
-  const tutti = lead.dati ?? prima ?? []
+  const tutti = aggancia(lead.dati ?? prima ?? [], calendario.dati, ora)
   const mandato = (c: string) => fatti[c] ?? inviati.dati?.has(c) ?? false
   const { adesso, dopo } = messaggi(tutti, ora)
   const daMandare = adesso.filter((m) => !mandato(m.chiave))

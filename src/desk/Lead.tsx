@@ -7,8 +7,10 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
-import { LINK_CAL, apriWhatsapp, dalModulo, testoNuovo } from './regoleChat'
-import { segnaInviato } from './datiChat'
+import { LINK_CAL, apriWhatsapp, dalModulo, messaggi, testoNuovo, type Messaggio } from './regoleChat'
+import { leggiInviati, segnaInviato } from './datiChat'
+import { aggancia, callDiAndrei, callSenzaLead, daChiamareOggi, daFissare, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, vistaIniziale, type LeadPiu, type Vista } from './datiCall'
+import { Codice, Riga, VistaAndrei, VistaDre } from './Squadra'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -76,7 +78,7 @@ function Gesti({ l }: { l: LeadT }) {
   )
 }
 
-function Carta({ l, apri }: { l: LeadT; apri: () => void }) {
+function Carta({ l, apri }: { l: LeadPiu; apri: () => void }) {
   const q = quando(l)
   return (
     <li>
@@ -84,7 +86,7 @@ function Carta({ l, apri }: { l: LeadT; apri: () => void }) {
            className="carta flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:border-tenue">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</p>
+            <p className="flex min-w-0 items-center gap-2"><Codice codice={l.codice} /><span className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</span></p>
             {q.testo && <span className={`shrink-0 text-[13.5px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
           </div>
           {l.azienda && <p className="truncate text-[14px] text-tenue">{l.azienda}</p>}
@@ -175,12 +177,13 @@ function scorciatoie(): Array<{ nome: string; d: Date }> {
   ]
 }
 
-function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chiudi: () => void }) {
+function Scheda({ l, salva, chiudi, cal }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
-  const call = l.stato === 'Call conoscitiva' || l.stato === 'Call offerta'
+  const call = inCall(l)
+  const granola = linkGranola(l)
   const titoloData = call ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
   const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
@@ -209,7 +212,44 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
         </Sezione>
       )}
 
-      <Sezione titolo={titoloData}>
+      {(l.codice || l.cartella || granola) && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Codice codice={l.codice} />
+          {l.cartella && <a href={l.cartella} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-velo px-3 text-[14px] font-semibold text-inchiostro hover:bg-bordo"><Icona nome="cartella" className="h-4 w-4" />Cartella</a>}
+          {granola && <a href={granola} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-velo px-3 text-[14px] font-semibold text-inchiostro hover:bg-bordo"><Icona nome="file" className="h-4 w-4" />Granola</a>}
+        </div>
+      )}
+
+      {l.call && (
+        <Sezione titolo="In calendario">
+          <div className="rounded-[10px] border border-ok-bordo bg-ok-fondo px-3 py-2.5">
+            <p className="text-[15.5px] font-semibold text-ok-testo">{giornoOra(l.call.inizio)}</p>
+            <p className="text-[14px] text-inchiostro">{l.call.titolo}</p>
+            {l.dataFoglio && new Date(l.dataFoglio).getTime() !== new Date(l.call.inizio).getTime() && (
+              <p className="mt-1 text-[13.5px] text-inchiostro">Nel foglio c’era {giornoOra(l.dataFoglio)}: vale il calendario.</p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {l.call.link && <a href={l.call.link} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-ok-segno px-3 text-[14px] font-semibold text-white hover:bg-ok-testo">Entra nella call</a>}
+              {l.call.apri && <a href={l.call.apri} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’invito</a>}
+            </div>
+            <p className="mt-2 text-[13.5px] text-inchiostro">Per spostarla, sposta l’invito in Google Calendar: il Desk si aggiorna da solo.</p>
+          </div>
+        </Sezione>
+      )}
+
+      {call && cal && !l.call && (
+        <Sezione titolo="In calendario">
+          <div className="rounded-[10px] border border-no-bordo bg-no-fondo px-3 py-2.5">
+            <p className="text-[15px] font-semibold text-no-testo">Nessun invito in calendario per {l.email || 'questo lead'}.</p>
+            <a href={linkFissaCall(l)} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-blu-scuro px-4 text-[14.5px] font-semibold text-white hover:bg-navy">
+              <Icona nome="oggi" className="h-[18px] w-[18px]" />Fissa call
+            </a>
+            <p className="mt-2 text-[13.5px] text-inchiostro">Si apre Google Calendar già compilato, con il lead e Andrei invitati. Controlli e salvi tu.</p>
+          </div>
+        </Sezione>
+      )}
+
+      {!l.call && <Sezione titolo={call && cal ? 'Promemoria nel foglio' : titoloData}>
         {/* la riga si tocca e si apre il calendario del telefono: niente campo che esce dai bordi */}
         <label className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] bg-velo px-3 hover:bg-bordo">
           <Icona nome="oggi" className="h-5 w-5 shrink-0 text-inchiostro" />
@@ -230,7 +270,7 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
             ))}
           </div>
         )}
-      </Sezione>
+      </Sezione>}
 
       <Sezione titolo="Chi lo segue">
         <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
@@ -241,6 +281,19 @@ function Scheda({ l, salva, chiudi }: { l: LeadT; salva: (c: Campi) => void; chi
                   placeholder="Si salva da sola"
                   className="w-full resize-y rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
       </Sezione>
+
+      {(l.scheda || l.domande) && (
+        <Sezione titolo="La scheda di Clara">
+          <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
+            {[['L’azienda in breve', l.scheda], ['Domande su misura', l.domande]].filter(([, v]) => v).map(([k, v]) => (
+              <div key={k} className="px-3 py-2.5">
+                <dt className="text-[13px] text-tenue">{k}</dt>
+                <dd className="whitespace-pre-line break-words text-inchiostro">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sezione>
+      )}
 
       {(l.problema || l.partenze || l.telefono || l.email || l.da_dove) && (
         <Sezione titolo="Dal modulo">
@@ -366,20 +419,32 @@ function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
   )
 }
 
-export default function Lead({ chiusi }: { chiusi: boolean }) {
+const CAMPO_CERCA = 'min-h-11 w-full rounded-xl border border-bordo bg-white pl-10 pr-3 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
+
+export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: string }) {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
-  const { mostra, vista } = useAvviso()
+  const calendario = useDati(leggiCalendario)
+  const inviati = useDati(leggiInviati)
+  const { mostra, vista: avviso } = useAvviso()
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
+  const [vista, setVista] = useState<Vista>(() => vistaIniziale(email))
+  const [cerca, setCerca] = useState('')
+  const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
 
   // l'ora passa: «da 2 ore» e i gruppi si aggiornano da soli
   useEffect(() => { const t = window.setInterval(() => ridisegna((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
 
-  const tutti = dati ?? prima ?? []
+  const cal = calendario.dati
+  const calPronto = !!cal
+  const ora = new Date()
+  // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
+  const tutti: LeadPiu[] = aggancia(dati ?? prima ?? [], cal, ora)
   const lead = tutti.find((l) => l.id === aperto) ?? null
+  const cambiaVista = (v: Vista) => { setVista(v); try { localStorage.setItem('desk-vista', v) } catch { /* niente */ } }
 
   // si cambia subito sullo schermo, il foglio arriva dopo con la lista vera
   const salva = useCallback((id: string, c: Campi) => {
@@ -399,14 +464,36 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
     mostra({ testo: `${n.nome} è nel foglio.` })
   }, [setDati, mostra])
 
+  const manda = useCallback((m: Messaggio) => {
+    setFatti((f) => ({ ...f, [m.chiave]: true }))
+    void segnaInviato(m.chiave).catch(() => undefined)
+  }, [])
+
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  const gruppi = [...aperti.reduce((m, l) => {
+  // i promemoria prima delle call (i messaggi della Chat), con le date del calendario
+  const promemoria = messaggi(aperti, ora).adesso
+    .filter((m) => m.tipo === 'video' || m.tipo === 'promemoria' || m.tipo === 'unora')
+    .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
+    // una call senza invito non si ricorda al lead: prima si fissa
+    .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
+  // nella vista di Dre, sotto le tre liste, tutti gli altri aperti per giorno: nessun lead si perde
+  const gia = new Set([...daChiamareOggi(aperti, ora), ...daFissare(aperti, calPronto)].map((l) => l.id))
+  const altri = vista === 'dre' ? aperti.filter((l) => !gia.has(l.id)) : aperti
+  const gruppi = [...altri.reduce((m, l) => {
     const f = fascia(l)
     const x = m.get(f.chiave) ?? { f, righe: [] as LeadT[] }
     x.righe.push(l)
     return m.set(f.chiave, x)
   }, new Map<string, { f: Fascia; righe: LeadT[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
+  const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
+  const andrei = callDiAndrei(cal, ora)
+  const orfane = callSenzaLead(tutti, cal, ora)
+
+  const statoCal = calendario.errore
+    ? <p className="mb-4 rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2 text-[14px] text-inchiostro">{calendario.errore} Le date delle call che vedi vengono dal foglio.</p>
+    : cal ? <p className="mb-4 text-[13.5px] text-inchiostro">Call lette da Google Calendar (Dre e Andrei) alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>
+      : calendario.caricando ? <p className="mb-4 text-[13.5px] text-inchiostro">Leggo il calendario…</p> : null
 
   return (
     <div className="mx-auto max-w-2xl pb-10">
@@ -418,31 +505,67 @@ export default function Lead({ chiusi }: { chiusi: boolean }) {
         </button>}
       </div>
 
-      {!chiusi && <Notifiche avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && <Presentazione avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && (
+        <>
+          <div role="group" aria-label="Vista" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-velo p-1">
+            {([['dre', 'Dre · fissa'], ['andrei', 'Andrei · chiude']] as const).map(([v, nome]) => (
+              <button key={v} type="button" aria-pressed={vista === v} onClick={() => cambiaVista(v)}
+                      className={`min-h-10 rounded-[10px] text-[14.5px] font-semibold transition-colors duration-150 ${vista === v ? 'bg-white text-navy shadow-[var(--shadow-carta)]' : 'text-inchiostro hover:bg-bordo'}`}>{nome}</button>
+            ))}
+          </div>
+          <label className="relative mb-3 block">
+            <span className="sr-only">Cerca per codice o nome</span>
+            <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
+            <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca: PS03, nome, azienda" className={CAMPO_CERCA} />
+          </label>
+          {statoCal}
+        </>
+      )}
+
+      {!chiusi && !trovati && vista === 'dre' && <Notifiche avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && !trovati && vista === 'dre' && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && !trovati && vista === 'dre' && <Presentazione avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />
           : chiusi
             ? (finiti.length ? <ul className="space-y-2.5">{finiti.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
-            : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
-              : gruppi.map(({ f, righe }) => (
-                <section key={f.chiave} className="mb-6">
-                  <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                    <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
-                    <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
-                  </h2>
-                  <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
-                </section>
-              ))}
+            : trovati
+              ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => (
+                  <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)}
+                        azioni={[...(l.call?.link ? [{ nome: 'Entra nella call', icona: 'esterno' as const, href: l.call.link, verde: true }] : []),
+                          ...(l.telefono ? [{ nome: `Chiama ${l.nome}`, icona: 'telefono' as const, href: `tel:${l.telefono.replace(/\s/g, '')}`, verde: !l.call?.link }] : []),
+                          ...(l.cartella ? [{ nome: 'Cartella su Drive', icona: 'cartella' as const, href: l.cartella }] : [])]} />
+                ))}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
+              : vista === 'andrei'
+                ? <VistaAndrei aperti={aperti} oggi={andrei.oggi} settimana={andrei.settimana} cal={calPronto} apri={setAperto} />
+                : (
+                  <>
+                    <VistaDre aperti={aperti} cal={calPronto} promemoria={promemoria} apri={setAperto} manda={manda} />
+                    {orfane.length > 0 && (
+                      <p className="mb-6 rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2 text-[14px] text-inchiostro">
+                        In calendario ci sono call con persone che non sono nel foglio: {orfane.map((c) => c.ospiti.map((o) => o.email).join(', ')).join('; ')}.
+                      </p>
+                    )}
+                    {gruppi.length > 0 && <h2 className="mb-3 font-titolo text-[17px] font-bold text-navy">Tutti gli altri, per giorno</h2>}
+                    {gruppi.map(({ f, righe }) => (
+                      <section key={f.chiave} className="mb-6">
+                        <h3 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
+                          <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
+                          <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
+                        </h3>
+                        <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
+                      </section>
+                    ))}
+                  </>
+                )}
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
-      {lead && <Scheda key={lead.id} l={lead} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {lead && <Scheda key={lead.id} l={lead} cal={calPronto} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
       {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
-      {vista}
+      {avviso}
     </div>
   )
 }

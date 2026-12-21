@@ -1,0 +1,162 @@
+// IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Uno script Google a se', che gira come Dre:
+// - legge le call dal calendario di Dre e da quello di Andrei (Dre ne e' proprietario) e le restituisce con gli invitati,
+//   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Il Desk non crea, non sposta, non cancella.
+// - da' a ogni lead del foglio (tranne i clienti storici) un codice PS01, PS02... e la sua cartella dentro
+//   «Prospect Touris (Dre e Andrei)». Il codice vive nel nome della cartella: e' l'unico posto dove sta.
+//
+// I numeri veri (foglio, cartella, calendari) non stanno qui: questo file e' pubblico. Si mettono nelle
+// Proprieta' dello script (Impostazioni del progetto > Proprieta' script): FOGLIO_ID, CARTELLA_ID, CALENDARI
+// (le mail separate da virgola). La chiave CHIAVE la crea prepara().
+// Serve il servizio avanzato «Google Calendar API» (Servizi > +), per il link di Meet e gli invitati.
+//
+// Si pubblica come App web: Esegui come «Me», Chi ha accesso «Chiunque». Senza la chiave risponde solo «no».
+
+// Nella copia da incollare (fuori da questo repository) qui ci sono i valori veri: prepara() li salva nelle Proprieta'.
+const VALORI = { FOGLIO_ID: '', CARTELLA_ID: '', CALENDARI: '' }
+const INTERNI = /@studiogalilei\.com$/i
+const GIORNI_INDIETRO = 7
+const GIORNI_AVANTI = 60
+
+function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k) || '' }
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON) }
+
+/** Da lanciare una volta dall'editor: crea la chiave e scrive nel registro l'indirizzo da dare al Desk. */
+function prepara() {
+  const p = PropertiesService.getScriptProperties()
+  Object.keys(VALORI).forEach(function (k) { if (VALORI[k] && !p.getProperty(k)) p.setProperty(k, VALORI[k]) })
+  if (!p.getProperty('CHIAVE')) p.setProperty('CHIAVE', Utilities.getUuid().replace(/-/g, ''))
+  const url = ScriptApp.getService().getUrl()
+  Logger.log(url ? 'Indirizzo per il Desk (segreto DESK_CALL_URL): ' + url + '?k=' + p.getProperty('CHIAVE')
+    : 'Prima pubblica lo script come App web, poi rilancia prepara().')
+  Logger.log('Prova: ' + JSON.stringify(leggi_()).slice(0, 1500))
+}
+
+function doGet(e) {
+  const k = prop_('CHIAVE')
+  if (!k || !e || !e.parameter || e.parameter.k !== k) return json_({ ok: false, perche: 'no' })
+  try { return json_(leggi_()) } catch (err) { return json_({ ok: false, perche: String(err) }) }
+}
+
+function leggi_() {
+  return { ok: true, aggiornato: new Date().toISOString(), call: call_(), prospect: prospect_() }
+}
+
+// ---------- le call ----------
+
+function call_() {
+  const da = new Date(Date.now() - GIORNI_INDIETRO * 86400000)
+  const a = new Date(Date.now() + GIORNI_AVANTI * 86400000)
+  const perId = {}
+  prop_('CALENDARI').split(',').map(function (c) { return c.trim() }).filter(String).forEach(function (cal) {
+    let token
+    do {
+      const r = Calendar.Events.list(cal, { timeMin: da.toISOString(), timeMax: a.toISOString(), singleEvents: true,
+        orderBy: 'startTime', maxResults: 250, pageToken: token })
+      ;(r.items || []).forEach(function (ev) {
+        if (ev.status === 'cancelled' || !ev.start || !ev.start.dateTime) return
+        const invitati = (ev.attendees || []).map(function (x) {
+          return { email: String(x.email || '').toLowerCase(), risposta: x.responseStatus || '' }
+        })
+        const esterni = invitati.filter(function (x) { return x.email && !INTERNI.test(x.email) })
+        if (!esterni.length) return // riunioni interne: non sono call con un lead
+        const id = ev.iCalUID || ev.id
+        const c = perId[id] || (perId[id] = {
+          id: id, inizio: ev.start.dateTime, fine: (ev.end && ev.end.dateTime) || ev.start.dateTime,
+          titolo: ev.summary || '', link: ev.hangoutLink || meetDa_(ev), apri: ev.htmlLink || '',
+          ospiti: esterni, calendari: [], squadra: invitati.filter(function (x) { return INTERNI.test(x.email) }).map(function (x) { return x.email }),
+        })
+        if (c.calendari.indexOf(cal.toLowerCase()) < 0) c.calendari.push(cal.toLowerCase())
+      })
+      token = r.nextPageToken
+    } while (token)
+  })
+  return Object.keys(perId).map(function (k) { return perId[k] })
+    .sort(function (x, y) { return new Date(x.inizio) - new Date(y.inizio) })
+}
+
+function meetDa_(ev) {
+  const t = [ev.location || '', ev.description || ''].join(' ')
+  const m = t.match(/https:\/\/(meet\.google\.com|[\w.-]*zoom\.us|cal\.com\/video)\/[^\s"<)]+/)
+  return m ? m[0] : ''
+}
+
+// ---------- codici e cartelle ----------
+
+function chiave_(email, telefono) {
+  const e = String(email || '').trim().toLowerCase()
+  if (e) return e
+  const t = String(telefono || '').replace(/\D/g, '')
+  return t ? 'tel:' + t : ''
+}
+/** «8/12 08:36» (senza anno: se il mese e' piu' avanti di oggi, e' dell'anno scorso) o una data vera. */
+function quando_(v) {
+  if (v instanceof Date) return v.getTime()
+  const m = String(v || '').match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(\d{1,2})?:?(\d{2})?/)
+  if (!m) return 0
+  const oggi = new Date()
+  let anno = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : oggi.getFullYear()
+  if (!m[3] && Number(m[2]) - 1 > oggi.getMonth()) anno -= 1
+  return new Date(anno, Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0)).getTime()
+}
+/** Nel modulo nome e azienda a volte sono invertiti: si tengono tutti e due, senza ripetere. */
+function nomeCartella_(azienda, nome) {
+  const a = String(azienda || '').trim(), n = String(nome || '').trim()
+  if (!a || norm_(n).indexOf(norm_(a)) >= 0) return n || a
+  if (!n || norm_(a).indexOf(norm_(n)) >= 0) return a
+  return a + ' (' + n + ')'
+}
+const norm_ = function (t) { return String(t || '').toLowerCase().replace(/\b(srl|srls|snc|sas|spa)\b\.?/g, '').replace(/[^a-z0-9à-ÿ]+/g, ' ').trim() }
+
+function prospect_() {
+  const foglio = SpreadsheetApp.openById(prop_('FOGLIO_ID')).getSheetByName('Lead')
+  const righe = foglio.getDataRange().getValues()
+  const h = righe.shift().map(String)
+  const col = function (n) { return h.indexOf(n) }
+  const C = { arrivato: col('Arrivato'), nome: col('Nome'), azienda: col('Azienda'), email: col('Email'), telefono: col('Telefono'),
+    dove: col('Da dove'), breve: col('Azienda in breve'), domande: col('Domande su misura') }
+  const lead = righe.map(function (r, i) {
+    return { riga: i, chiave: chiave_(r[C.email], r[C.telefono]), nome: String(r[C.nome] || ''), azienda: String(r[C.azienda] || ''),
+      arrivato: quando_(r[C.arrivato]), dove: String(r[C.dove] || ''),
+      scheda: C.breve >= 0 ? String(r[C.breve] || '') : '', domande: C.domande >= 0 ? String(r[C.domande] || '') : '' }
+  }).filter(function (l) { return l.chiave && l.dove !== 'Cliente storico' })
+
+  const madre = DriveApp.getFolderById(prop_('CARTELLA_ID'))
+  const lock = LockService.getScriptLock()
+  lock.waitLock(25000)
+  try {
+    const cartelle = []
+    const it = madre.getFolders()
+    while (it.hasNext()) {
+      const f = it.next()
+      const m = f.getName().match(/^PS(\d+)\s*(.*)$/i)
+      if (m) cartelle.push({ n: Number(m[1]), resto: norm_(m[2]), desc: String(f.getDescription() || '').trim().toLowerCase(), f: f })
+    }
+    let ultimo = cartelle.reduce(function (x, c) { return Math.max(x, c.n) }, 0)
+    const presa = {}
+    const trova = function (l) {
+      let c = cartelle.filter(function (c) { return c.desc === l.chiave })[0]
+      if (!c) {
+        // cartelle fatte a mano (come la PS01): si riconoscono dal nome, poi si segna la mail nella descrizione
+        const a = norm_(l.azienda), n = norm_(l.nome)
+        c = cartelle.filter(function (c) { return !c.desc && !presa[c.n] && c.resto && (c.resto === a || c.resto === n) })[0]
+        if (c) { c.f.setDescription(l.chiave); c.desc = l.chiave }
+      }
+      return c
+    }
+    // i nuovi prendono il numero in ordine di arrivo
+    lead.sort(function (x, y) { return (x.arrivato - y.arrivato) || (y.riga - x.riga) })
+    return lead.map(function (l) {
+      let c = trova(l)
+      if (!c) {
+        ultimo += 1
+        const nome = 'PS' + (ultimo < 10 ? '0' : '') + ultimo + ' ' + nomeCartella_(l.azienda, l.nome)
+        const f = madre.createFolder(nome)
+        f.setDescription(l.chiave)
+        c = { n: ultimo, resto: norm_(l.azienda || l.nome), desc: l.chiave, f: f }
+        cartelle.push(c)
+      }
+      presa[c.n] = true
+      return { chiave: l.chiave, codice: 'PS' + (c.n < 10 ? '0' : '') + c.n, cartella: c.f.getUrl(), scheda: l.scheda, domande: l.domande }
+    })
+  } finally { lock.releaseLock() }
+}
