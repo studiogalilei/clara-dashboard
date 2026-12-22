@@ -1,6 +1,7 @@
 // IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Uno script Google a se', che gira come Dre:
 // - legge le call dal calendario di Dre (CALENDARI: si possono aggiungere altri calendari) con gli invitati,
-//   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Il Desk non crea, non sposta, non cancella.
+//   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Il Desk non sposta e non cancella;
+//   crea un evento solo quando Dre preme «Imposta call» (doPost, piu' sotto).
 // - da' a ogni lead del foglio (tranne i clienti storici) un codice PS01, PS02... e la sua cartella dentro
 //   la cartella madre dei prospect. Il codice vive nel nome della cartella: e' l'unico posto dove sta.
 //
@@ -35,6 +36,44 @@ function doGet(e) {
   const k = prop_('CHIAVE')
   if (!k || !e || !e.parameter || e.parameter.k !== k) return json_({ ok: false, perche: 'no' })
   try { return json_(leggi_()) } catch (err) { return json_({ ok: false, perche: String(err) }) }
+}
+
+// 22/12, Dre: «Imposta call» dal Desk. Scelgo il tipo, il giorno e l'ora, premo Imposta e al lead arriva l'invito
+// Google Calendar con il link Meet. L'evento nasce sul calendario di Dre, a suo nome: lo crea solo il suo clic.
+function doPost(e) {
+  const k = prop_('CHIAVE')
+  if (!k || !e || !e.parameter || e.parameter.k !== k) return json_({ ok: false, perche: 'no' })
+  try {
+    const d = JSON.parse((e.postData && e.postData.contents) || '{}')
+    if (d.azione === 'imposta') return json_(imposta_(d))
+    return json_({ ok: false, perche: 'azione sconosciuta' })
+  } catch (err) { return json_({ ok: false, perche: String(err) }) }
+}
+
+const TIPI = {
+  conoscitiva: { titolo: 'Call conoscitiva', minuti: 60 },
+  proposta: { titolo: 'Presentazione proposta', minuti: 60 },
+  allineamento: { titolo: 'Call di allineamento', minuti: 30 },
+  firma: { titolo: 'Firma contratto', minuti: 30 },
+}
+
+function imposta_(d) {
+  const tipo = TIPI[d.tipo]
+  const email = String(d.email || '').trim().toLowerCase()
+  const inizio = new Date(d.inizio)
+  if (!tipo) return { ok: false, perche: 'Tipo di call sconosciuto.' }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, perche: 'Il lead non ha una mail valida: aggiungila nella scheda.' }
+  if (isNaN(inizio.getTime()) || inizio.getTime() < Date.now() - 600000) return { ok: false, perche: 'Scegli un giorno e un\'ora che non sono già passati.' }
+  const fine = new Date(inizio.getTime() + (Number(d.minuti) || tipo.minuti) * 60000)
+  const ev = Calendar.Events.insert({
+    summary: tipo.titolo + ' · Studio Galilei',
+    description: String(d.descrizione || '').slice(0, 4000),
+    start: { dateTime: inizio.toISOString(), timeZone: 'Europe/Rome' },
+    end: { dateTime: fine.toISOString(), timeZone: 'Europe/Rome' },
+    attendees: [{ email: email, displayName: String(d.nome || '') }],
+    conferenceData: { createRequest: { requestId: Utilities.getUuid(), conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+  }, 'primary', { conferenceDataVersion: 1, sendUpdates: 'all' })
+  return { ok: true, id: ev.iCalUID || ev.id, link: ev.hangoutLink || '', apri: ev.htmlLink || '', inizio: ev.start.dateTime, fine: ev.end.dateTime }
 }
 
 function leggi_() {
