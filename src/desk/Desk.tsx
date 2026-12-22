@@ -96,6 +96,11 @@ export default function Desk() {
   if (!pronta) return <div className="min-h-dvh bg-fondo" />
   if (!session) return <Login />
   if (password) return <NuovaPassword onFatto={() => { setPassword(false); vai('lead') }} />
+  // 22/12: chi entra da fuori con una password provvisoria (data da Dre) se ne sceglie una sua al primo accesso
+  const u = session.user
+  if (u.app_metadata?.provider === 'email' && !(u.email ?? '').toLowerCase().endsWith('@studiogalilei.com') && !u.user_metadata?.password_scelta) {
+    return <NuovaPassword primo onFatto={() => { void supabase.auth.refreshSession().then(({ data }) => setSession(data.session)) }} />
+  }
 
   const mia = (session.user.email ?? '').toLowerCase()
   const ricevo = !mia.endsWith('@studiogalilei.com') || !!gente.dati?.some((x) => x.email === mia)
