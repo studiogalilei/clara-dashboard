@@ -9,9 +9,9 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
-import { condividi } from './datiProgetti'
+import { condividi, leggiCondivisi, leggiPersone } from './datiProgetti'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -267,30 +267,33 @@ function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => voi
   )
 }
 
-/** 22/12, Dre: «un pulsante condividi: arriva alla parte di Okay, cosi' vede questi contatti e scrive le note». */
-function CondividiOkay({ l }: { l: LeadPiu }) {
-  const [stato, setStato] = useState<'pronto' | 'invio' | 'ok' | 'errore'>('pronto')
-  const [errore, setErrore] = useState('')
-  const vai = async () => {
-    if (stato === 'invio') return
-    setStato('invio')
-    try { await condividi(l); setStato('ok') } catch (e) { setErrore(e instanceof Error ? e.message : 'Non sono riuscito.'); setStato('errore') }
+/** 22/12, Dre: «un pulsante condividi: arriva alla sua parte, cosi' vede questi contatti e scrive le note». Le persone
+ *  a cui passarlo stanno nel database (desk_persone). */
+function Condividi({ l }: { l: LeadPiu }) {
+  const gente = useDati(leggiPersone)
+  const fatti = useDati(leggiCondivisi)
+  const [invio, setInvio] = useState<string | null>(null)
+  const [esito, setEsito] = useState<{ ok: boolean; testo: string } | null>(null)
+  const gia = fatti.dati?.get(chiaveLead(l)) ?? []
+  const vai = async (email: string, nome: string) => {
+    if (invio) return
+    setInvio(email); setEsito(null)
+    try { await condividi(l, email); await fatti.rifai(); setEsito({ ok: true, testo: `Condiviso con ${nome}: lo trova in Progetti.` }) } catch (e) { setEsito({ ok: false, testo: e instanceof Error ? e.message : 'Non sono riuscito.' }) }
+    setInvio(null)
   }
-  if (stato === 'ok') {
-    return (
-      <p role="status" className="mt-2 rounded-[10px] bg-ok-fondo px-3 py-2.5 text-[14.5px] font-semibold text-ok-testo">
-        Condiviso con Okay: lo trova in Progetti. <a href={/^\/desk(\/|$)/.test(window.location.pathname) ? '/desk/progetti' : '#/d/progetti'} className="underline underline-offset-2">Apri Progetti</a>
-      </p>
-    )
-  }
+  if (!gente.dati?.length) return null
   return (
-    <>
-      <button type="button" onClick={() => { void vai() }} disabled={stato === 'invio'}
-              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-velo text-[15px] font-semibold text-inchiostro hover:bg-bordo disabled:opacity-50">
-        <Icona nome="cartella" className="h-5 w-5" /> {stato === 'invio' ? 'Condivido…' : 'Condividi con Okay'}
-      </button>
-      {stato === 'errore' && <p role="alert" className="mt-2 rounded-[10px] bg-no-fondo px-3 py-2 text-[14px] font-semibold text-no-testo">{errore}</p>}
-    </>
+    <div className="mt-2">
+      <div className="flex flex-wrap gap-2">
+        {gente.dati.map((x) => gia.includes(x.email)
+          ? <span key={x.email} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-ok-fondo px-3 text-[15px] font-semibold text-ok-testo"><Icona nome="ok" className="h-5 w-5" /> Condiviso con {x.nome}</span>
+          : <button key={x.email} type="button" onClick={() => { void vai(x.email, x.nome) }} disabled={!!invio}
+                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-velo px-3 text-[15px] font-semibold text-inchiostro hover:bg-bordo disabled:opacity-50">
+              <Icona nome="cartella" className="h-5 w-5" /> {invio === x.email ? 'Condivido…' : `Condividi con ${x.nome}`}
+            </button>)}
+      </div>
+      {esito && <p role={esito.ok ? 'status' : 'alert'} className={`mt-2 rounded-[10px] px-3 py-2.5 text-[14.5px] font-semibold ${esito.ok ? 'bg-ok-fondo text-ok-testo' : 'bg-no-fondo text-no-testo'}`}>{esito.testo}</p>}
+    </div>
   )
 }
 
@@ -330,7 +333,7 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c:
       )}
 
       {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
-      <CondividiOkay l={l} />
+      <Condividi l={l} />
 
       {(l.codice || l.cartella || granola) && (
         <div className="mt-4 flex flex-wrap items-center gap-2">

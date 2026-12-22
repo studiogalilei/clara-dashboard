@@ -84,10 +84,10 @@ class Query {
 
 const urlFinti = new Map<string, string>()
 
-// ?demo=okay: il Desk come lo vede Okay (solo Progetti). Senza, e' quello di Dre.
-const UTENTE_DEMO = /[?&]demo=okay\b/.test(typeof location !== 'undefined' ? location.search : '')
-  ? { id: 'demo-okay', email: 'okay@studiogalilei.com', user_metadata: { full_name: 'Okay' } }
-  : { id: 'demo', email: 'demo@studiogalilei', user_metadata: { full_name: 'Dre' } }
+// ?demo=persona: il Desk come lo vede chi riceve i clienti (solo Progetti). Senza, e' quello di Dre.
+const UTENTE_DEMO = /[?&]demo=persona\b/.test(typeof location !== 'undefined' ? location.search : '')
+  ? { id: 'demo-persona', email: 'collaboratore@esempio.it', user_metadata: { full_name: 'Collaboratore' } }
+  : { id: 'demo', email: 'demo@studiogalilei.com', user_metadata: { full_name: 'Dre' } }
 
 export const demoClient = {
   from(tabella: string) { return new Query(tabella) },

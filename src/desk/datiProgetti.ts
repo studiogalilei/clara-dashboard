@@ -1,6 +1,7 @@
-// I PROGETTI CONDIVISI CON OKAY (22/12/2026, schema_v137). Dre vende, Okay fa il progetto: dalla scheda del lead
-// Dre preme «Condividi con Okay» e il cliente compare nei Progetti. Li' tutti e due vedono stato, accordo, note
-// (con chi e quando) e cose da fare con la spunta. I file restano nella cartella PS su Drive.
+// I PROGETTI CONDIVISI (22/12/2026, schema_v137). Dre vende, altri fanno il progetto: dalla scheda del lead Dre
+// condivide il cliente con una persona (desk_persone) e lei lo trova nei Progetti, con stato, accordo, note (chi e
+// quando) e cose da fare con la spunta. I file restano nella cartella PS su Drive. Nomi e mail delle persone stanno
+// nel database, mai qui: il repository e' pubblico.
 import { demo, supabase } from '../lib/supabase'
 import { chiaveLead, type LeadPiu } from './datiCall'
 
@@ -11,14 +12,16 @@ export interface Voce { id: string; progetto: string; tipo: 'nota' | 'cosa'; tes
 export interface Progetto {
   id: string; chiave: string; nome: string; azienda: string; email: string; telefono: string; codice: string; cartella: string
   stato: StatoProgetto; accordo: string; accordo_da: string | null; accordo_il: string | null
-  condiviso_da: string; condiviso_il: string; aggiornato_il: string; voci: Voce[]
+  persone: string[]; condiviso_da: string; condiviso_il: string; aggiornato_il: string; voci: Voce[]
 }
+export interface Persona { email: string; nome: string; esterno: boolean }
 
 /** Chi ha scritto: il nome, non la mail. */
-export function chi(email: string | null | undefined): string {
+export function chi(email: string | null | undefined, persone: Persona[] = []): string {
   const e = (email || '').toLowerCase()
+  const p = persone.find((x) => x.email === e)
+  if (p) return p.nome
   if (e.startsWith('dramane@')) return 'Dre'
-  if (e.startsWith('okay@')) return 'Okay'
   const nome = e.split('@')[0]
   return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : ''
 }
@@ -31,7 +34,10 @@ export const quandoBreve = (iso: string) =>
 const DEMO = 'desk-progetti-demo'
 const demoLeggi = (): Progetto[] => { try { return JSON.parse(localStorage.getItem(DEMO) || '[]') as Progetto[] } catch { return [] } }
 const demoScrivi = (p: Progetto[]) => localStorage.setItem(DEMO, JSON.stringify(p))
-const DEMO_IO = typeof location !== 'undefined' && /[?&]demo=okay\b/.test(location.search) ? 'okay@studiogalilei.com' : 'dramane@studiogalilei.com'
+// in demo: Dre, oppure (con ?demo=persona) la persona a cui passa i clienti
+const DEMO_LEI = 'collaboratore@esempio.it'
+const DEMO_IO = typeof location !== 'undefined' && /[?&]demo=persona\b/.test(location.search) ? DEMO_LEI : 'demo@studiogalilei.com'
+const DEMO_PERSONE: Persona[] = [{ email: DEMO_LEI, nome: 'Collaboratore', esterno: true }]
 const adesso = () => new Date().toISOString()
 const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
 function demoCambia(id: string, f: (p: Progetto) => void) {
@@ -42,17 +48,30 @@ function demoCambia(id: string, f: (p: Progetto) => void) {
 
 // ---------- lettura ----------
 
+/** Le persone a cui si possono passare i clienti (al team tutte; a ognuna, se stessa). */
+export async function leggiPersone(): Promise<Persona[]> {
+  if (demo) return DEMO_PERSONE
+  const { data, error } = await supabase.from('desk_persone').select('email,nome,esterno').order('nome')
+  if (error) throw new Error('Non riesco a leggere le persone.')
+  return (data ?? []) as Persona[]
+}
+
 export async function leggiProgetti(): Promise<Progetto[]> {
-  if (demo) return demoLeggi().sort((a, b) => b.aggiornato_il.localeCompare(a.aggiornato_il))
-  const { data, error } = await supabase.from('progetti').select('*, voci:progetti_voci(*)').order('aggiornato_il', { ascending: false })
+  if (demo) {
+    const io = DEMO_IO
+    return demoLeggi().filter((p) => io.endsWith('@studiogalilei.com') || p.persone.includes(io))
+      .sort((a, b) => b.aggiornato_il.localeCompare(a.aggiornato_il))
+  }
+  const { data, error } = await supabase.from('desk_progetti').select('*, voci:desk_progetti_voci(*)').order('aggiornato_il', { ascending: false })
   if (error) throw new Error('Non riesco a leggere i progetti.')
   return ((data ?? []) as Progetto[]).map((p) => ({ ...p, voci: [...(p.voci ?? [])].sort((a, b) => a.creato_il.localeCompare(b.creato_il)) }))
 }
 
 // ---------- scrittura ----------
 
-/** Dalla scheda del lead: il cliente passa a Okay. Se c'era gia', si aggiornano solo i contatti. */
-export async function condividi(l: LeadPiu): Promise<void> {
+/** Dalla scheda del lead: il cliente passa a una persona. Se il progetto c'era gia', si aggiungono la persona e i
+ *  contatti freschi; stato, accordo e note restano. */
+export async function condividi(l: LeadPiu, persona: string): Promise<void> {
   const riga = {
     chiave: chiaveLead(l), nome: l.nome || '', azienda: l.azienda || '', email: l.email || '', telefono: l.telefono || '',
     codice: l.codice || '', cartella: l.cartella || '',
@@ -61,24 +80,36 @@ export async function condividi(l: LeadPiu): Promise<void> {
   if (demo) {
     const tutti = demoLeggi()
     const c = tutti.find((p) => p.chiave === riga.chiave)
-    if (c) Object.assign(c, riga, { aggiornato_il: adesso() })
-    else tutti.push({ ...riga, id: nuovoId(), stato: 'In partenza', accordo: '', accordo_da: null, accordo_il: null, condiviso_da: DEMO_IO, condiviso_il: adesso(), aggiornato_il: adesso(), voci: [] })
+    if (c) Object.assign(c, riga, { persone: [...new Set([...c.persone, persona])], aggiornato_il: adesso() })
+    else tutti.push({ ...riga, id: nuovoId(), persone: [persona], stato: 'In partenza', accordo: '', accordo_da: null, accordo_il: null, condiviso_da: DEMO_IO, condiviso_il: adesso(), aggiornato_il: adesso(), voci: [] })
     demoScrivi(tutti)
     return
   }
-  const { error } = await supabase.from('progetti').upsert(riga, { onConflict: 'chiave' })
-  if (error) throw new Error('Non sono riuscito a condividerlo con Okay.')
+  const { data: c, error: e1 } = await supabase.from('desk_progetti').select('id,persone').eq('chiave', riga.chiave).maybeSingle()
+  if (e1) throw new Error('Non sono riuscito a condividerlo.')
+  const { error } = c
+    ? await supabase.from('desk_progetti').update({ ...riga, persone: [...new Set([...(c.persone as string[]), persona])], aggiornato_il: adesso() }).eq('id', c.id)
+    : await supabase.from('desk_progetti').insert({ ...riga, persone: [persona] })
+  if (error) throw new Error('Non sono riuscito a condividerlo.')
+}
+
+/** Le chiavi dei lead gia' condivisi, con chi: per la scheda del lead. */
+export async function leggiCondivisi(): Promise<Map<string, string[]>> {
+  if (demo) return new Map(demoLeggi().map((p) => [p.chiave, p.persone]))
+  const { data, error } = await supabase.from('desk_progetti').select('chiave,persone')
+  if (error) throw new Error('Non riesco a leggere i progetti.')
+  return new Map((data ?? []).map((r: { chiave: string; persone: string[] }) => [r.chiave, r.persone]))
 }
 
 export async function cambiaStato(id: string, stato: StatoProgetto): Promise<void> {
   if (demo) return demoCambia(id, (p) => { p.stato = stato })
-  const { error } = await supabase.from('progetti').update({ stato, aggiornato_il: adesso() }).eq('id', id)
+  const { error } = await supabase.from('desk_progetti').update({ stato, aggiornato_il: adesso() }).eq('id', id)
   if (error) throw new Error('Non ho salvato lo stato.')
 }
 
 export async function salvaAccordo(id: string, accordo: string, io: string): Promise<void> {
   if (demo) return demoCambia(id, (p) => { p.accordo = accordo; p.accordo_da = io || DEMO_IO; p.accordo_il = adesso() })
-  const { error } = await supabase.from('progetti').update({ accordo, accordo_da: io, accordo_il: adesso(), aggiornato_il: adesso() }).eq('id', id)
+  const { error } = await supabase.from('desk_progetti').update({ accordo, accordo_da: io, accordo_il: adesso(), aggiornato_il: adesso() }).eq('id', id)
   if (error) throw new Error('Non ho salvato l’accordo.')
 }
 
@@ -86,18 +117,18 @@ export async function aggiungiVoce(progetto: string, tipo: 'nota' | 'cosa', test
   const t = testo.trim()
   if (!t) return
   if (demo) return demoCambia(progetto, (p) => { p.voci.push({ id: nuovoId(), progetto, tipo, testo: t, fatto: false, autore: DEMO_IO, creato_il: adesso() }) })
-  const { error } = await supabase.from('progetti_voci').insert({ progetto, tipo, testo: t })
+  const { error } = await supabase.from('desk_progetti_voci').insert({ progetto, tipo, testo: t })
   if (error) throw new Error(tipo === 'nota' ? 'Non ho salvato la nota.' : 'Non ho aggiunto la cosa da fare.')
 }
 
 export async function spunta(v: Voce, fatto: boolean, io: string): Promise<void> {
   if (demo) return demoCambia(v.progetto, (p) => { const x = p.voci.find((y) => y.id === v.id); if (x) x.fatto = fatto })
-  const { error } = await supabase.from('progetti_voci').update({ fatto, fatto_da: fatto ? io : null, fatto_il: fatto ? adesso() : null }).eq('id', v.id)
+  const { error } = await supabase.from('desk_progetti_voci').update({ fatto, fatto_da: fatto ? io : null, fatto_il: fatto ? adesso() : null }).eq('id', v.id)
   if (error) throw new Error('Non ho salvato la spunta.')
 }
 
 export async function togliVoce(v: Voce): Promise<void> {
   if (demo) return demoCambia(v.progetto, (p) => { p.voci = p.voci.filter((y) => y.id !== v.id) })
-  const { error } = await supabase.from('progetti_voci').delete().eq('id', v.id)
+  const { error } = await supabase.from('desk_progetti_voci').delete().eq('id', v.id)
   if (error) throw new Error('Non l’ho tolta.')
 }

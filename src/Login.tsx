@@ -21,6 +21,18 @@ export default function Login() {
   const [recupero, setRecupero] = useState(linkScaduto)
   const [busy, setBusy] = useState(false)
   const [conPassword, setConPassword] = useState(linkScaduto)
+  const [conLink, setConLink] = useState(false)
+
+  // 22/12/2026: chi non ha la mail di Studio Galilei (riceve da Dre solo i suoi progetti) entra con un link via mail.
+  // Solo chi ha gia' un accesso: il link non crea account nuovi.
+  async function entraConLink(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true); setErr(null); setOk(null)
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: ritorno() } })
+    if (error) setErr(/rate|limit|seconds/i.test(error.message) ? 'Hai chiesto troppi link di fila. Riprova fra qualche minuto.' : /signups|not found|not allowed/i.test(error.message) ? 'Questa mail non ha un accesso al Desk: chiedilo a Dre.' : 'Il link non è partito: ' + error.message)
+    else setOk('Ti ho mandato una mail con il link per entrare. Aprila da questo dispositivo, e se non la vedi controlla lo spam.')
+    setBusy(false)
+  }
 
   async function mandaLink(e: React.FormEvent) {
     e.preventDefault()
@@ -61,10 +73,25 @@ export default function Login() {
         </button>
         <p className="mt-2 text-center text-[13px] text-tenue">Con la mail @studiogalilei.com</p>
         {err && <p role="alert" className="mt-3 text-[14px] text-no-testo">{err}</p>}
-        {!conPassword ? (
+        {conLink ? (
+          <form key="link" onSubmit={entraConLink} className="mt-5 border-t border-bordo pt-4">
+            <p className="mb-3 text-[14px] text-inchiostro">Scrivi la tua mail: ti arriva un link per entrare, senza password.</p>
+            <input type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                   className="mb-3.5 w-full rounded-xl border border-bordo px-3 py-2.5 text-[16px] outline-none focus:border-blu-scuro" />
+            {ok && <p role="status" className="mb-3 text-[14px] text-navy">{ok}</p>}
+            <button type="submit" disabled={busy} className="min-h-12 w-full rounded-full bg-blu-scuro text-[15px] font-bold text-white hover:bg-navy disabled:opacity-50">
+              {busy ? 'Un attimo…' : ok ? 'Manda di nuovo' : 'Mandami il link'}
+            </button>
+          </form>
+        ) : !conPassword ? (
+          <>
+          <button onClick={() => { setConLink(true); setErr(null) }} className="mt-3 min-h-11 w-full rounded-full border border-bordo text-[14.5px] font-semibold text-inchiostro hover:border-navy">
+            Entra con un link via mail
+          </button>
           <button onClick={() => { setConPassword(true); setErr(null) }} className="mt-3 min-h-11 w-full text-[14px] font-semibold text-tenue hover:text-inchiostro">
             Entra con la password
           </button>
+          </>
         ) : (
           recupero ? (
           <form key="recupero" onSubmit={mandaLink} className="mt-5 border-t border-bordo pt-4">

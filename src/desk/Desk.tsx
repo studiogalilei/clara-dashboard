@@ -24,6 +24,8 @@ import Lead from './Lead'
 import Chat from './Chat'
 import Sa from './Sa'
 import Progetti from './Progetti'
+import { leggiPersone } from './datiProgetti'
+import { useDati } from '../ui/uso'
 
 type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin' | 'progetti'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
@@ -33,8 +35,8 @@ const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'progetti', nome: 'Progetti', icona: 'cartella' },
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
 ]
-// 22/12, Dre: Okay fa i progetti. Entra con la sua mail e vede solo Progetti (i clienti che Dre gli ha passato).
-const perOkay = (email?: string | null) => (email || '').toLowerCase().startsWith('okay@')
+// 22/12, Dre: chi fa i progetti entra e vede solo Progetti (i clienti che Dre gli ha passato): chi sta in
+// desk_persone, e chiunque non abbia la mail di Studio Galilei.
 
 const PULITO = /^\/desk(\/|$)/.test(window.location.pathname)
 const VOCI_PULITE = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post|progetti)$/
@@ -88,13 +90,17 @@ export default function Desk() {
     vai(v)
   }
 
+  // chi riceve i clienti (desk_persone): letto appena si e' dentro
+  const gente = useDati(() => (session ? leggiPersone() : Promise.resolve([])), [session?.user.id])
+
   if (!pronta) return <div className="min-h-dvh bg-fondo" />
   if (!session) return <Login />
   if (password) return <NuovaPassword onFatto={() => { setPassword(false); vai('lead') }} />
 
-  const okay = perOkay(session.user.email)
-  const voci = okay ? VOCI.filter((v) => v.voce === 'progetti') : VOCI
-  const vista: Voce = okay ? 'progetti' : voce
+  const mia = (session.user.email ?? '').toLowerCase()
+  const ricevo = !mia.endsWith('@studiogalilei.com') || !!gente.dati?.some((x) => x.email === mia)
+  const voci = ricevo ? VOCI.filter((v) => v.voce === 'progetti') : VOCI
+  const vista: Voce = ricevo ? 'progetti' : voce
 
   return (
     <div className="min-h-dvh bg-fondo text-inchiostro lg:flex">
