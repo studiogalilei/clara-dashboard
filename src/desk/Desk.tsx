@@ -27,10 +27,10 @@ import Sa from './Sa'
 type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
-  { voce: 'chat', nome: 'Chat', icona: 'whatsapp' },
-  { voce: 'sa', nome: 'S.A.', icona: 'assistente' },
+  // 22/12, Dre: «toglimi LinkedIn e la chat, rimane Da seguire, Promemoria, Vinti e persi». La Chat erano gia' i
+  // messaggi prima delle call: ora si chiama Promemoria. S.A. e LinkedIn escono dal menu ma restano agli indirizzi.
+  { voce: 'chat', nome: 'Promemoria', icona: 'whatsapp' },
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
-  { voce: 'linkedin', nome: 'LinkedIn', icona: 'linkedin' },
 ]
 
 const PULITO = /^\/desk(\/|$)/.test(window.location.pathname)

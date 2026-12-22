@@ -93,7 +93,7 @@ export default function Chat() {
 
   return (
     <div className="mx-auto max-w-2xl pb-10">
-      <h1 className="mb-4 font-titolo text-[28px] font-extrabold text-navy">Chat</h1>
+      <h1 className="mb-4 font-titolo text-[28px] font-extrabold text-navy">Promemoria</h1>
 
       {errore ? <Errore testo={errore} riprova={() => { void lead.rifai() }} />
         : (lead.caricando && !tutti.length) || (inviati.caricando && !inviati.dati) ? <Carico righe={3} />
