@@ -11,8 +11,8 @@ import type { Lead } from './datiLead'
 
 export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
 export const VIDEO_CRISTIANO = 'https://youtu.be/tduTLjykB3Y'
-// 14/12, Dre: le call le fa Matteo, Dre le fissa. Il calendario e' quello di Matteo.
-export const LINK_CAL = 'https://calendly.com/matteo-studiogalilei/30min'
+// 22/12, Dre: le call le fa lui; torna il suo Cal.com (come sulla landing Touris).
+export const LINK_CAL = 'https://cal.com/studiogalilei/chiamata-conoscitiva'
 // come si presenta Dre (10/12): «Studio Galilei Touris, gestionali su misura per tour operator».
 // 21/12: nel foglio entrano anche i lead delle landing per settore del sito nuovo (impianti, cantine...): la colonna
 // «Cosa fa perdere tempo» comincia col settore. A loro Dre si presenta come Studio Galilei.

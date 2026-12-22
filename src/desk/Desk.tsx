@@ -9,6 +9,7 @@
 // 10/12, Dre: la voce S.A., il Sales Assistant: scrive e allega, la routine di Claude fa e risponde (Sa.tsx).
 // 16/12, Dre: la password dimenticata. Dal link della mail (o da #/d/password) si apre NuovaPassword.
 // 10/12, Dre: una voce Chat, con i messaggi WhatsApp da mandare ai lead gia' pronti (Chat.tsx).
+// 21/12-22/12, Dre: in Da seguire le call lette dal suo calendario, codici PS e «Fissa call» (Squadra.tsx, datiCall.ts).
 // 21/12, Dre: «collegalo al dominio e fallo navigare clean». Su www.studiogalilei.com gli indirizzi sono puliti:
 // /desk/lead, /desk/chat, /desk/sa, /desk/chiusi, /desk/linkedin (next.config.ts del sito li serve). I vecchi
 // #/d/... (notifiche, widget, segnalibri) portano li'. Sulla copia di github.io resta il cancelletto.
@@ -109,7 +110,7 @@ export default function Desk() {
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} />}
+        {voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} email={session.user.email ?? ''} />}
       </main>
 
       <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-40 border-t border-bordo bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

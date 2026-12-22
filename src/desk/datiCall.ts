@@ -1,0 +1,213 @@
+// IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). La data delle call non la scrive piu' nessuno a mano nel Desk:
+// la leggiamo dal calendario di Dre (funzione desk-call, script scripts/apps-script/desk-call.gs)
+// 22/12, Dre: «non c'e' piu' Andrei, solo io e Okay; io faccio le call e i progetti». Una vista sola, la sua.
+// e la agganciamo al lead tramite la mail dell'invitato. Dallo stesso giro arrivano il codice PS e la cartella su Drive.
+// Il Desk non crea, non sposta e non cancella eventi: «Fissa call» apre Google Calendar gia' compilato, l'ultimo click
+// resta di Dre.
+import { demo, supabase } from '../lib/supabase'
+import type { Lead } from './datiLead'
+import { giorno, propostaCall } from './regoleChat'
+
+export const DRE = 'dramane@studiogalilei.com'
+
+export interface Ospite { email: string; risposta: string }
+export interface Call {
+  id: string
+  inizio: string
+  fine: string
+  titolo: string
+  /** Meet (o Zoom/Cal.com) per collegarsi; vuoto se l'invito non ce l'ha */
+  link: string
+  /** l'evento in Google Calendar */
+  apri: string
+  ospiti: Ospite[]
+  /** in quali calendari c'e' */
+  calendari: string[]
+  squadra: string[]
+}
+export interface Prospect { chiave: string; codice: string; cartella: string; scheda: string; domande: string }
+export interface DatiCal { aggiornato: string; call: Call[]; prospect: Prospect[] }
+
+/** Il lead con quello che sa il calendario. `call` e' la prossima call in calendario (anche quella di oggi gia' iniziata). */
+export interface LeadPiu extends Lead {
+  codice?: string
+  cartella?: string
+  scheda?: string
+  domande?: string
+  call?: Call
+  /** la data del foglio, quando quella mostrata viene dal calendario */
+  dataFoglio?: string
+}
+
+const CACHE = 'desk-calendario'
+export function calendarioRicordato(): DatiCal | null {
+  try { const s = localStorage.getItem(CACHE); return s ? JSON.parse(s) as DatiCal : null } catch { return null }
+}
+
+export async function leggiCalendario(): Promise<DatiCal> {
+  if (demo) return demoCalendario()
+  const { data, error } = await supabase.functions.invoke('desk-call', { body: {} })
+  if (error) {
+    let perche = ''
+    try { perche = (await (error as { context?: Response }).context?.json())?.perche ?? '' } catch { /* niente */ }
+    throw new Error(perche || 'Il calendario non risponde. Riprova tra poco.')
+  }
+  if (!data?.ok) throw new Error(data?.perche || 'Il calendario non risponde.')
+  const d: DatiCal = { aggiornato: data.aggiornato, call: data.call ?? [], prospect: data.prospect ?? [] }
+  try { localStorage.setItem(CACHE, JSON.stringify(d)) } catch { /* pieno */ }
+  return d
+}
+
+// ---------- l'aggancio ----------
+
+export const STATI_CALL = ['Call conoscitiva', 'Call offerta'] as const
+export const inCall = (l: Lead) => (STATI_CALL as readonly string[]).includes(l.stato)
+export const chiaveLead = (l: Pick<Lead, 'email' | 'telefono'>) =>
+  (l.email || '').trim().toLowerCase() || ((l.telefono || '').replace(/\D/g, '') ? `tel:${(l.telefono || '').replace(/\D/g, '')}` : '')
+const inizioGiorno = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate())
+
+/**
+ * Aggancia a ogni lead la sua prossima call (da oggi in poi) e il codice PS. Per chi e' in uno stato di call la data
+ * mostrata diventa quella del calendario: non puo' piu' divergere. Per gli altri (es. «Da chiamare» per spostare una
+ * call) la data del foglio resta il prossimo contatto e la call si vede accanto.
+ */
+export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): LeadPiu[] {
+  if (!cal) return lista
+  const oggi = inizioGiorno(ora).getTime()
+  const prossime = cal.call.filter((c) => new Date(c.fine).getTime() >= oggi)
+  const pros = new Map(cal.prospect.map((p) => [p.chiave, p]))
+  return lista.map((l) => {
+    const email = (l.email || '').trim().toLowerCase()
+    const call = email ? prossime.find((c) => c.ospiti.some((o) => o.email === email)) : undefined
+    const p = pros.get(chiaveLead(l))
+    const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call }
+    if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data })
+    return piu
+  })
+}
+
+/** Le call in calendario (con almeno un esterno) di oggi e dei prossimi 7 giorni. */
+export function callDellaSettimana(cal: DatiCal | null, ora = new Date()): { oggi: Call[]; settimana: Call[] } {
+  if (!cal) return { oggi: [], settimana: [] }
+  const g0 = inizioGiorno(ora).getTime()
+  const g1 = g0 + 86_400_000
+  const g7 = g0 + 8 * 86_400_000
+  return {
+    oggi: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g0 && t < g1 }),
+    settimana: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g1 && t < g7 }),
+  }
+}
+
+const hhmm = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+
+/** Il prossimo passo, sempre: una riga breve. `manca` = va sistemato (niente invito, niente data). */
+export function prossimoPasso(l: LeadPiu, calPronto: boolean, ora = new Date()): { testo: string; manca: boolean } {
+  if (l.stato === 'Vinto') return { testo: 'Cliente', manca: false }
+  if (l.stato === 'Perso') return { testo: 'Chiuso', manca: false }
+  if (l.call) {
+    const d = new Date(l.call.inizio)
+    const testo = `Call ${giorno(d, ora)} ${hhmm(d)}`
+    // chi e' da richiamare prima della call (per esempio per spostarla): il passo e' la chiamata, la call si vede accanto
+    if (!inCall(l) && l.data && new Date(l.data) < d) {
+      const prima = new Date(l.data)
+      return { testo: `Chiamare ${giorno(prima, ora)} ${hhmm(prima)} · ${testo.charAt(0).toLowerCase()}${testo.slice(1)}`, manca: false }
+    }
+    return { testo, manca: false }
+  }
+  if (inCall(l) && calPronto) return { testo: 'Da fissare: nessun invito in calendario', manca: true }
+  const d = l.data ? new Date(l.data) : null
+  const quando = d ? ` ${giorno(d, ora)} ${hhmm(d)}` : ''
+  if (!d) return { testo: 'Manca il prossimo passo', manca: true }
+  if (l.stato === 'Offerte da preparare') return { testo: `Offerte entro${quando}`, manca: false }
+  if (l.stato === 'Follow-up') return { testo: `Risentire${quando}`, manca: false }
+  if (inCall(l)) return { testo: `Call${quando} (dal foglio)`, manca: false }
+  return { testo: `Chiamare${quando}`, manca: false }
+}
+
+/** Ricerca per codice (PS03, ps3, 3) o per nome, azienda, mail, telefono. */
+export function trova(l: LeadPiu, q: string): boolean {
+  const t = q.trim().toLowerCase()
+  if (!t) return true
+  const ps = t.match(/^(?:ps)?\s*0*(\d{1,3})$/)
+  if (ps && l.codice) return Number(l.codice.slice(2)) === Number(ps[1])
+  return [l.codice, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
+}
+
+// ---------- le liste della vista (Squadra.tsx) ----------
+
+const fineOggi = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
+
+export function daChiamareOggi(lista: LeadPiu[], ora = new Date()): LeadPiu[] {
+  return lista.filter((l) => ['Da chiamare', 'Non risponde', 'Follow-up'].includes(l.stato) && (!l.data || new Date(l.data).getTime() < fineOggi(ora)))
+}
+
+export function daFissare(lista: LeadPiu[], cal: boolean): LeadPiu[] {
+  return cal ? lista.filter((l) => (l.stato === 'Call conoscitiva' || l.stato === 'Call offerta') && !l.call) : []
+}
+
+export function firmeInSospeso(lista: LeadPiu[]): LeadPiu[] {
+  // assunto (21/12): «Follow-up» e' il passo dopo la call offerta per chi non ha ancora firmato; chi ha gia' un
+  // motivo di perdita segnato non sta aspettando di firmare
+  return lista.filter((l) => l.stato === 'Follow-up' && !l.perso)
+}
+
+// ---------- «Fissa call»: Google Calendar gia' compilato ----------
+
+const perGoogle = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`
+}
+
+/** Titolo e testo dell'invito. Il testo lo legge anche il lead: dentro solo cose per lui, niente note interne. */
+export function invito(l: LeadPiu): { titolo: string; testo: string } {
+  const chi = l.nome || l.azienda || 'Lead'
+  const offerta = l.stato === 'Call offerta' || l.stato === 'Offerte da preparare'
+  const titolo = offerta ? `${chi} e Studio Galilei, le proposte` : `${chi} e Studio Galilei, prima ora di analisi`
+  const testo = offerta
+    ? 'Come d\'accordo, in questa call le presentiamo le due proposte su misura per voi. Se l\'orario non le va bene, risponda pure a questo invito.'
+    : 'Come anticipato, fissiamo la call per capire come lavorate oggi e dove il gestionale vi può far risparmiare tempo. Dura un\'ora ed è offerta da Studio Galilei. Se l\'orario non le va bene, risponda pure a questo invito.'
+  return { titolo, testo: `${testo}\n\nDramane Yigo, Studio Galilei` }
+}
+
+/** Il link che apre Google Calendar (account di Dre) con titolo, il lead invitato, Meet e l'orario proposto. */
+export function linkFissaCall(l: LeadPiu, ora = new Date()): string {
+  const { titolo, testo } = invito(l)
+  const inizio = l.data && new Date(l.data) > ora ? new Date(l.data) : propostaCall(ora)
+  const fine = new Date(inizio.getTime() + 3_600_000)
+  const q = new URLSearchParams({
+    text: titolo,
+    details: testo,
+    dates: `${perGoogle(inizio)}/${perGoogle(fine)}`,
+    ctz: 'Europe/Rome',
+    add: l.email || '',
+    vcon: 'meet',
+    authuser: DRE,
+  })
+  return `https://calendar.google.com/calendar/u/0/r/eventedit?${q.toString()}`
+}
+
+/** Il link di Granola, se qualcuno l'ha incollato nella nota del lead. */
+export function linkGranola(l: Lead): string {
+  return (l.note || '').match(/https:\/\/[^\s]*granola[^\s]*/i)?.[0] ?? ''
+}
+
+// ---------- demo ----------
+
+function demoCalendario(): Promise<DatiCal> {
+  const tra = (ms: number) => new Date(Date.now() + ms).toISOString()
+  const alle = (g: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + g); d.setHours(h, 0, 0, 0); return d.toISOString() }
+  const ev = (id: string, email: string, inizio: string, titolo: string): Call => ({
+    id, inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo, link: 'https://meet.google.com/abc-defg-hij',
+    apri: 'https://calendar.google.com/', ospiti: [{ email, risposta: 'accepted' }], calendari: [DRE], squadra: [DRE],
+  })
+  return new Promise((r) => setTimeout(() => r({
+    aggiornato: new Date().toISOString(),
+    call: [
+      ev('e1', 'c@esempio.it', tra(90 * 60_000), 'Paolo Esempio e Studio Galilei, prima ora di analisi'),
+      ev('e2', 'h@esempio.it', alle(2, 15), 'Elena Esempio e Studio Galilei, prima ora di analisi'),
+      ev('e3', 'z@esempio.it', alle(3, 11), 'Esempio senza lead nel foglio, prima ora di analisi'),
+    ],
+    prospect: ['a@esempio.it', 'b@esempio.it', 'c@esempio.it', 'h@esempio.it', 'd@esempio.it', 'e@esempio.it', 'tel:393330000001', 'g@esempio.it']
+      .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio della demo: tour operator con 4 autisti e 3 minivan.', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
+  }), 300))
+}
