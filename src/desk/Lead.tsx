@@ -7,24 +7,16 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
-import { LINK_CAL, apriWhatsapp, dalModulo, messaggi, testoNuovo, type Messaggio } from './regoleChat'
+import { LINK_CAL, messaggi, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { aggancia, callDellaSettimana, daChiamareOggi, daFissare, firmeInSospeso, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
-import { Codice, Riga, VistaDre } from './Squadra'
+import { aggancia, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
+import { Agenda, Codice, Riga } from './Squadra'
 import {
-  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
-  type Campi, type Lead as LeadT, type Nuovo, type Stato,
+  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, ricordata, whatsapp,
+  type Campi, type Nuovo, type Stato,
 } from './datiLead'
 
 // 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso» (10/12: «Da chiamare» bianco su giallo).
-const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
-const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
-// 10/12, Dre: «Da chiamare» bianco su giallo, che si vede subito chi c'e' da sentire
-const GIALLO = 'bg-giallo-segno text-white border border-giallo-segno'
-const TONO: Record<Stato, string> = {
-  'Da chiamare': GIALLO, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
-  'Follow-up': VERDE, 'Vinto': VERDE, 'Non risponde': ROSSO, 'Perso': ROSSO,
-}
 // nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
 const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
 const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
@@ -38,69 +30,8 @@ const PUNTO: Record<Stato, string> = {
   'Follow-up': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Perso': 'bg-no-segno',
 }
 
-// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. Oggi verde, domani blu, i giorni dopo gialli,
-// ognuno col suo titolo con la data come su Google Calendar («giovedì 10/12», «martedì 19/01»).
-type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
-function fascia(l: LeadT, ora = new Date()): Fascia {
-  const g = gruppo(l, ora)
-  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, colore: 'bg-[#15803d] !text-white', ordine: 0 }
-  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento !text-white', ordine: Infinity }
-  const d = new Date(l.data)
-  const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
-  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-blu-scuro !text-white' : 'bg-giallo-segno !text-inchiostro', ordine: giorno.getTime() }
-}
 
-function Pillola({ stato }: { stato: LeadT['stato'] }) {
-  if (!stato) return null
-  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
-}
 
-/** I due gesti che si fanno da telefono: chiamare e scrivere su WhatsApp. Grandi, rotondi, a destra della carta. */
-function Gesti({ l }: { l: LeadT }) {
-  if (!l.telefono) return null
-  const ferma = (e: React.MouseEvent) => e.stopPropagation()
-  // 10/12, Dre: a chi e' «Da chiamare» WhatsApp si apre con il primo messaggio gia' scritto (regoleChat.ts, testoNuovo)
-  const daScrivere = l.stato === 'Da chiamare' && dalModulo(l)
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
-         className="flex h-11 w-11 items-center justify-center rounded-xl bg-ok-segno text-white hover:bg-ok-testo">
-        <Icona nome="telefono" className="h-[19px] w-[19px]" />
-      </a>
-      <a href={daScrivere ? apriWhatsapp(l.telefono, testoNuovo(l, new Date())) : whatsapp(l.telefono)} target="_blank" rel="noreferrer"
-         onClick={(e) => { ferma(e); if (daScrivere) void segnaInviato(`${l.id}|nuovo`).catch(() => undefined) }}
-         aria-label={daScrivere ? `Scrivi a ${l.nome} su WhatsApp, con il messaggio pronto` : `WhatsApp a ${l.nome}`}
-         className="flex h-11 w-11 items-center justify-center rounded-xl bg-velo text-inchiostro hover:border-tenue">
-        <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
-      </a>
-    </div>
-  )
-}
-
-function Carta({ l, apri }: { l: LeadPiu; apri: () => void }) {
-  const q = quando(l)
-  return (
-    <li>
-      <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
-           className="carta flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:border-tenue">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-2"><Codice codice={l.codice} /><span className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</span></p>
-            {q.testo && <span className={`shrink-0 text-[13.5px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
-          </div>
-          {l.azienda && <p className="truncate text-[14px] text-tenue">{l.azienda}</p>}
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Pillola stato={l.stato} />
-            {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
-            {l.calendario && <span className="text-[13px] text-tenue">dal calendario</span>}
-          </div>
-        </div>
-        <Gesti l={l} />
-      </div>
-    </li>
-  )
-}
 
 const SPUNTA = 'M20 6L9 17l-5-5'
 
@@ -358,63 +289,30 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
   )
 }
 
-// Il link di Cal.com: un tocco sul riquadro apre le disponibilità, il bottone lo copia.
-
-// 10/12, Dre: «fammi trovare facilmente il documento di presentazione di Touris nel Desk, scaricabile».
-// Il PDF (10 pagine) sta nel sito: un tocco lo scarica, «Manda» passa il link a WhatsApp dal telefono.
+// 10/12, Dre: la presentazione di Touris scaricabile; 22/12: il link del suo calendario (non piu' Matteo).
+// Due tasti piccoli in una riga, invece di due riquadri: la pagina resta pulita.
 const PRESENTAZIONE = `${import.meta.env.BASE_URL}touris-presentazione.pdf`
 
-function Presentazione({ avvisa }: { avvisa: (t: string) => void }) {
-  const link = new URL(PRESENTAZIONE, window.location.origin).href
+function Strumenti({ avvisa }: { avvisa: (t: string) => void }) {
+  const copia = async (testo: string, detto: string) => {
+    try { await navigator.clipboard.writeText(testo) } catch {
+      const t = document.createElement('textarea'); t.value = testo; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove()
+    }
+    avvisa(detto)
+  }
   const manda = async () => {
-    if (navigator.share) {
-      try { await navigator.share({ title: 'Touris, il gestionale su misura per tour operator', url: link }); return } catch { return }
-    }
-    try { await navigator.clipboard.writeText(link) } catch { /* niente */ }
-    avvisa('Link della presentazione copiato. Incollalo nel messaggio.')
+    const link = new URL(PRESENTAZIONE, window.location.origin).href
+    if (navigator.share) { try { await navigator.share({ title: 'Touris, il gestionale su misura per tour operator', url: link }) } catch { /* annullato */ } return }
+    await copia(link, 'Link della presentazione copiato.')
   }
+  const chip = 'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-bordo bg-white px-3 text-[13.5px] font-semibold text-inchiostro transition-colors duration-150 hover:border-tenue'
   return (
-    <div className="mb-5 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
-      <a href={PRESENTAZIONE} download="Touris - Presentazione.pdf" aria-label="Scarica la presentazione di Touris in PDF"
-         className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-1 pl-2 transition-colors duration-150 hover:bg-velo focus-visible:outline-2 focus-visible:outline-blu-scuro">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="scarica" className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold text-navy">Presentazione Touris</span>
-          <span className="block truncate text-[13px] text-tenue">Scarica il PDF</span>
-        </span>
-      </a>
-      <button type="button" onClick={() => { void manda() }} aria-label="Manda la presentazione di Touris"
-              className="inline-flex min-h-11 w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-velo text-[14px] font-semibold text-navy transition-colors duration-150 hover:bg-bordo">
-        <Icona nome="esterno" className="h-[18px] w-[18px]" /> Manda
+    <div className="-mx-[max(0.875rem,env(safe-area-inset-left))] mb-2 flex gap-2 overflow-x-auto px-[max(0.875rem,env(safe-area-inset-left))] pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
+      <button type="button" onClick={() => { void copia(LINK_CAL, 'Link del tuo calendario copiato. Incollalo nel messaggio.') }} className={chip}>
+        <Icona nome="copia" className="h-4 w-4" /> Link calendario
       </button>
-    </div>
-  )
-}
-
-function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
-  const [copiato, setCopiato] = useState(false)
-  const copia = async () => {
-    try { await navigator.clipboard.writeText(LINK_CAL) } catch {
-      const t = document.createElement('textarea'); t.value = LINK_CAL; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove()
-    }
-    setCopiato(true); avvisa('Link copiato. Incollalo nel messaggio.')
-    window.setTimeout(() => setCopiato(false), 2000)
-  }
-  return (
-    <div className="mb-2 flex items-center gap-2 rounded-xl bg-white p-2 shadow-[var(--shadow-carta)]">
-      <a href={LINK_CAL} target="_blank" rel="noopener noreferrer" aria-label="Apri le disponibilità di Matteo per la call"
-         className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-1 pl-2 transition-colors duration-150 hover:bg-velo focus-visible:outline-2 focus-visible:outline-blu-scuro">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-velo text-blu-scuro"><Icona nome="oggi" className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold text-navy">Call con Matteo</span>
-          <span className="block truncate text-[13px] text-tenue">I suoi orari liberi</span>
-        </span>
-        <Icona nome="esterno" className="h-4 w-4 shrink-0 text-tenue" />
-      </a>
-      <button type="button" onClick={() => { void copia() }} aria-label="Copia il link per prenotare la call"
-              className={`inline-flex min-h-11 w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition-colors duration-150 ${copiato ? 'bg-ok-fondo text-ok-testo' : 'bg-velo text-navy hover:bg-bordo'}`}>
-        <Icona nome={copiato ? 'ok' : 'copia'} className="h-[18px] w-[18px]" /> {copiato ? 'Copiato' : 'Copia'}
-      </button>
+      <a href={PRESENTAZIONE} download="Touris - Presentazione.pdf" className={chip}><Icona nome="scarica" className="h-4 w-4" /> Presentazione</a>
+      <button type="button" onClick={() => { void manda() }} className={chip}><Icona nome="esterno" className="h-4 w-4" /> Manda presentazione</button>
     </div>
   )
 }
@@ -475,77 +373,57 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
     // una call senza invito non si ricorda al lead: prima si fissa
     .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
-  const settimana = callDellaSettimana(cal, ora)
-  // sotto le liste, tutti gli altri aperti per giorno: nessun lead si perde (e nessuno compare due volte)
-  const inCallVista = new Set([...settimana.oggi, ...settimana.settimana].map((c) => c.id))
-  const gia = new Set([...daChiamareOggi(aperti, ora), ...daFissare(aperti, calPronto), ...firmeInSospeso(aperti),
-    ...aperti.filter((l) => l.stato === 'Offerte da preparare' || (l.call && inCall(l) && inCallVista.has(l.call.id)))].map((l) => l.id))
-  const altri = aperti.filter((l) => !gia.has(l.id))
-  const gruppi = [...altri.reduce((m, l) => {
-    const f = fascia(l)
-    const x = m.get(f.chiave) ?? { f, righe: [] as LeadT[] }
-    x.righe.push(l)
-    return m.set(f.chiave, x)
-  }, new Map<string, { f: Fascia; righe: LeadT[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
+  const azioniTrovato = (l: LeadPiu) => [
+    ...(l.call?.link ? [{ nome: 'Entra nella call', icona: 'esterno' as const, href: l.call.link, testo: 'Entra' }] : []),
+    ...(l.telefono ? [{ nome: `Chiama ${l.nome}`, icona: 'telefono' as const, href: `tel:${l.telefono.replace(/\s/g, '')}` }] : []),
+    ...(l.cartella ? [{ nome: 'Cartella su Drive', icona: 'cartella' as const, href: l.cartella }] : []),
+  ]
+  const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
 
-  const statoCal = calendario.errore
-    ? <p className="mb-4 rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2 text-[14px] text-inchiostro">{calendario.errore} Le date delle call che vedi vengono dal foglio.</p>
-    : cal ? <p className="mb-4 text-[13.5px] text-inchiostro">Call lette dal tuo Google Calendar alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>
-      : calendario.caricando ? <p className="mb-4 text-[13.5px] text-inchiostro">Leggo il calendario…</p> : null
+  // una riga sola sul calendario: collegato (con l'ora della lettura) o no, detto senza allarmi
+  const statoCal = cal
+    ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-ok-segno" />Call dal tuo Google Calendar, lette alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>
+    : calendario.errore
+      ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-giallo-segno" />Calendario non ancora collegato: le date delle call vengono dal foglio</p>
+      : <p className="mb-3 px-1 text-[13px] text-inchiostro">Leggo il calendario…</p>
 
   return (
     <div className="mx-auto max-w-2xl pb-10">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="font-titolo text-[28px] font-extrabold text-navy">{chiusi ? 'Vinti e persi' : 'Da seguire'}</h1>
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div>
+          <h1 className="font-titolo text-[26px] font-extrabold leading-tight text-navy">{chiusi ? 'Vinti e persi' : 'Da seguire'}</h1>
+          {!chiusi && <p className="text-[14px] capitalize text-inchiostro">{oggiTesto}</p>}
+        </div>
         {!chiusi && <button type="button" onClick={() => setNuovo(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blu-scuro px-4 text-[14px] font-semibold text-white hover:bg-navy">
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-blu-scuro px-4 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-navy">
           <Icona nome="piu" className="h-[18px] w-[18px]" /> Nuovo
         </button>}
       </div>
 
       {!chiusi && (
         <>
-          <label className="relative mb-3 block">
+          <label className="relative mb-2 block">
             <span className="sr-only">Cerca per codice o nome</span>
             <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
             <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca: PS03, nome, azienda" className={CAMPO_CERCA} />
           </label>
+          {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
           {statoCal}
+          {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
         </>
       )}
-
-      {!chiusi && !trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && !trovati && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && !trovati && <Presentazione avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />
           : chiusi
-            ? (finiti.length ? <ul className="space-y-2.5">{finiti.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
+            ? (finiti.length ? <ul className="divide-y divide-bordo overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-carta)]">{finiti.map((l) => <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} passo={l.stato === 'Perso' && l.perso ? `Perso: ${l.perso}` : l.stato} azioni={[]} />)}</ul>
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
-              ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => (
-                  <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)}
-                        azioni={[...(l.call?.link ? [{ nome: 'Entra nella call', icona: 'esterno' as const, href: l.call.link, verde: true }] : []),
-                          ...(l.telefono ? [{ nome: `Chiama ${l.nome}`, icona: 'telefono' as const, href: `tel:${l.telefono.replace(/\s/g, '')}`, verde: !l.call?.link }] : []),
-                          ...(l.cartella ? [{ nome: 'Cartella su Drive', icona: 'cartella' as const, href: l.cartella }] : [])]} />
+              ? (trovati.length ? <ul className="divide-y divide-bordo overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-carta)]">{trovati.map((l) => (
+                  <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} azioni={azioniTrovato(l)} />
                 ))}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : (
-                  <>
-                    <VistaDre aperti={aperti} cal={calPronto} oggi={settimana.oggi} settimana={settimana.settimana} promemoria={promemoria} apri={setAperto} manda={manda} />
-                    {gruppi.length > 0 && <h2 className="mb-3 font-titolo text-[17px] font-bold text-navy">Tutti gli altri, per giorno</h2>}
-                    {gruppi.map(({ f, righe }) => (
-                      <section key={f.chiave} className="mb-6">
-                        <h3 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                          <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
-                          <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
-                        </h3>
-                        <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} apri={() => setAperto(l.id)} />)}</ul>
-                      </section>
-                    ))}
-                  </>
-                )}
+              : <Agenda aperti={aperti} cal={calPronto} calls={cal ? cal.call : null} promemoria={promemoria} apri={setAperto} manda={manda} />}
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
