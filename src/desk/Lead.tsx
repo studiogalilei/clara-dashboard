@@ -7,16 +7,24 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
-import { LINK_CAL, messaggi, type Messaggio } from './regoleChat'
-import { leggiInviati, segnaInviato } from './datiChat'
-import { aggancia, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
-import { Agenda, Codice, Riga } from './Squadra'
+import { LINK_CAL, apriWhatsapp, dalModulo, testoNuovo } from './regoleChat'
+import { segnaInviato } from './datiChat'
+import { aggancia, daFissare, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
+import { Codice } from './Squadra'
 import {
-  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, ricordata, whatsapp,
-  type Campi, type Nuovo, type Stato,
+  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
+  type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
 // 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso» (10/12: «Da chiamare» bianco su giallo).
+const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
+const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
+// 10/12, Dre: «Da chiamare» bianco su giallo, che si vede subito chi c'e' da sentire
+const GIALLO = 'bg-giallo-segno text-white border border-giallo-segno'
+const TONO: Record<Stato, string> = {
+  'Da chiamare': GIALLO, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
+  'Follow-up': VERDE, 'Vinto': VERDE, 'Non risponde': ROSSO, 'Perso': ROSSO,
+}
 // nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
 const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
 const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
@@ -30,8 +38,96 @@ const PUNTO: Record<Stato, string> = {
   'Follow-up': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Perso': 'bg-no-segno',
 }
 
+// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. Oggi verde, domani blu, i giorni dopo gialli,
+// ognuno col suo titolo con la data come su Google Calendar («giovedì 10/12», «martedì 19/01»).
+type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
+function fascia(l: LeadT, ora = new Date()): Fascia {
+  const g = gruppo(l, ora)
+  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, colore: 'bg-[#15803d] !text-white', ordine: 0 }
+  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento !text-white', ordine: Infinity }
+  const d = new Date(l.data)
+  const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
+  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-blu-scuro !text-white' : 'bg-giallo-segno !text-inchiostro', ordine: giorno.getTime() }
+}
 
+function Pillola({ stato }: { stato: LeadT['stato'] }) {
+  if (!stato) return null
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
+}
 
+/** Il link della call, se e' oggi: dal calendario, o dal foglio finche' il calendario non e' collegato. */
+function linkDiOggi(l: LeadPiu, ora: Date): string {
+  const link = l.call?.link || (inCall(l) ? l.link : '')
+  if (!link || !l.data) return ''
+  const d = new Date(l.data)
+  return d.toDateString() === ora.toDateString() ? link : ''
+}
+
+/** I gesti da telefono, grandi e rotondi a destra della carta. 22/12, Dre: «mantieni la versione di prima,
+ *  pero' con Entra»: se la call e' oggi il primo tasto e' Entra, poi chiama; se no chiama e WhatsApp. */
+function Gesti({ l }: { l: LeadPiu }) {
+  const ferma = (e: React.MouseEvent) => e.stopPropagation()
+  const entra = linkDiOggi(l, new Date())
+  const tondo = 'flex h-11 w-11 items-center justify-center rounded-xl'
+  const chiama = l.telefono && (
+    <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
+       className={`${tondo} ${entra ? 'bg-velo text-inchiostro hover:bg-bordo' : 'bg-ok-segno text-white hover:bg-ok-testo'}`}>
+      <Icona nome="telefono" className="h-[19px] w-[19px]" />
+    </a>
+  )
+  if (entra) {
+    return (
+      <div className="flex shrink-0 items-center gap-1.5">
+        <a href={entra} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`Entra nella call con ${l.nome}`}
+           className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-ok-segno px-3.5 text-[14.5px] font-semibold text-white hover:bg-ok-testo">
+          <Icona nome="esterno" className="h-[18px] w-[18px]" /> Entra
+        </a>
+        {chiama}
+      </div>
+    )
+  }
+  if (!l.telefono) return null
+  // 10/12, Dre: a chi e' «Da chiamare» WhatsApp si apre con il primo messaggio gia' scritto (regoleChat.ts, testoNuovo)
+  const daScrivere = l.stato === 'Da chiamare' && dalModulo(l)
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {chiama}
+      <a href={daScrivere ? apriWhatsapp(l.telefono, testoNuovo(l, new Date())) : whatsapp(l.telefono)} target="_blank" rel="noreferrer"
+         onClick={(e) => { ferma(e); if (daScrivere) void segnaInviato(`${l.id}|nuovo`).catch(() => undefined) }}
+         aria-label={daScrivere ? `Scrivi a ${l.nome} su WhatsApp, con il messaggio pronto` : `WhatsApp a ${l.nome}`}
+         className={`${tondo} bg-velo text-inchiostro hover:bg-bordo`}>
+        <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
+      </a>
+    </div>
+  )
+}
+
+function Carta({ l, cal, apri }: { l: LeadPiu; cal: boolean; apri: () => void }) {
+  const q = quando(l)
+  const senzaInvito = daFissare([l], cal).length > 0
+  return (
+    <li>
+      <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
+           className="carta flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:border-tenue">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</p>
+            {q.testo && <span className={`shrink-0 text-[13.5px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
+          </div>
+          {l.azienda && <p className="truncate text-[14px] text-tenue">{l.azienda}</p>}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Pillola stato={l.stato} />
+            <Codice codice={l.codice} />
+            {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
+            {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
+          </div>
+        </div>
+        <Gesti l={l} />
+      </div>
+    </li>
+  )
+}
 
 const SPUNTA = 'M20 6L9 17l-5-5'
 
@@ -323,12 +419,10 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
   const calendario = useDati(leggiCalendario)
-  const inviati = useDati(leggiInviati)
   const { mostra, vista: avviso } = useAvviso()
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
   const [cerca, setCerca] = useState('')
-  const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
 
@@ -360,25 +454,15 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     mostra({ testo: `${n.nome} è nel foglio.` })
   }, [setDati, mostra])
 
-  const manda = useCallback((m: Messaggio) => {
-    setFatti((f) => ({ ...f, [m.chiave]: true }))
-    void segnaInviato(m.chiave).catch(() => undefined)
-  }, [])
-
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  // i promemoria prima delle call (i messaggi della Chat), con le date del calendario
-  const promemoria = messaggi(aperti, ora).adesso
-    .filter((m) => m.tipo === 'video' || m.tipo === 'promemoria' || m.tipo === 'unora')
-    .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
-    // una call senza invito non si ricorda al lead: prima si fissa
-    .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
+  const gruppi = [...aperti.reduce((m, l) => {
+    const f = fascia(l, ora)
+    const x = m.get(f.chiave) ?? { f, righe: [] as LeadPiu[] }
+    x.righe.push(l)
+    return m.set(f.chiave, x)
+  }, new Map<string, { f: Fascia; righe: LeadPiu[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
-  const azioniTrovato = (l: LeadPiu) => [
-    ...(l.call?.link ? [{ nome: 'Entra nella call', icona: 'esterno' as const, href: l.call.link, testo: 'Entra' }] : []),
-    ...(l.telefono ? [{ nome: `Chiama ${l.nome}`, icona: 'telefono' as const, href: `tel:${l.telefono.replace(/\s/g, '')}` }] : []),
-    ...(l.cartella ? [{ nome: 'Cartella su Drive', icona: 'cartella' as const, href: l.cartella }] : []),
-  ]
   const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
 
   // una riga sola sul calendario: collegato (con l'ora della lettura) o no, detto senza allarmi
@@ -417,13 +501,20 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />
           : chiusi
-            ? (finiti.length ? <ul className="divide-y divide-bordo overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-carta)]">{finiti.map((l) => <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} passo={l.stato === 'Perso' && l.perso ? `Perso: ${l.perso}` : l.stato} azioni={[]} />)}</ul>
+            ? (finiti.length ? <ul className="space-y-2.5">{finiti.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul>
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
-              ? (trovati.length ? <ul className="divide-y divide-bordo overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-carta)]">{trovati.map((l) => (
-                  <Riga key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} azioni={azioniTrovato(l)} />
-                ))}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : <Agenda aperti={aperti} cal={calPronto} calls={cal ? cal.call : null} promemoria={promemoria} apri={setAperto} manda={manda} />}
+              ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
+              : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
+                : gruppi.map(({ f, righe }) => (
+                  <section key={f.chiave} className="mb-6">
+                    <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
+                      <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
+                      <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
+                    </h2>
+                    <ul className="space-y-2.5">{righe.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul>
+                  </section>
+                ))}
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
