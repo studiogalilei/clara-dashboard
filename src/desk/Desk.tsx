@@ -27,9 +27,8 @@ import Sa from './Sa'
 type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
-  // 22/12, Dre: «toglimi LinkedIn e la chat, rimane Da seguire, Promemoria, Vinti e persi». La Chat erano gia' i
-  // messaggi prima delle call: ora si chiama Promemoria. S.A. e LinkedIn escono dal menu ma restano agli indirizzi.
-  { voce: 'chat', nome: 'Promemoria', icona: 'whatsapp' },
+  // 22/12, Dre: «toglimi LinkedIn e la chat»; poi «promemoria nei filtri»: i promemoria stanno nel filtro di Da seguire.
+  // Chat, S.A. e LinkedIn escono dal menu ma restano ai loro indirizzi.
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
 ]
 
