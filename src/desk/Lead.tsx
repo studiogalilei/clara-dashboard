@@ -12,10 +12,11 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
-import { condividi, leggiCondivisi, leggiPersone } from './datiProgetti'
+import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
+import { doppioniDi, eDoppione, leggiInfo, leggiScheda, linkGranolaTutti, salvaInfo, sitoDi, testoScheda, type Voce } from './datiInfo'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -306,7 +307,7 @@ function Condividi({ l }: { l: LeadPiu }) {
   const vai = async (email: string, nome: string) => {
     if (invio) return
     setInvio(email); setEsito(null)
-    try { await condividi(l, email); await fatti.rifai(); setEsito({ ok: true, testo: `Condiviso con ${nome}: lo trova in Progetti.` }) } catch (e) { setEsito({ ok: false, testo: e instanceof Error ? e.message : 'Non sono riuscito.' }) }
+    try { const voci = await leggiInfo(l.id).catch(() => []); await condividi(l, email, testoScheda(l, leggiScheda(l.scheda ?? ''), voci)); await fatti.rifai(); setEsito({ ok: true, testo: `Condiviso con ${nome}: lo trova in Progetti.` }) } catch (e) { setEsito({ ok: false, testo: e instanceof Error ? e.message : 'Non sono riuscito.' }) }
     setInvio(null)
   }
   if (!gente.dati?.length) return null
@@ -325,25 +326,132 @@ function Condividi({ l }: { l: LeadPiu }) {
   )
 }
 
-function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void }) {
+// 22/12, Dre: «sotto il nome del lead, tutto in ordine, tipo il client ID: il codice, il sito, il referente… e la
+// possibilita' di inserire altre info, non tutto aperto». In cima: quello che si sa (foglio e ricerca di desk-aziende,
+// che parte da sola su ogni lead nuovo), poi le info aggiunte a mano e il tasto «Aggiungi info».
+const ETICHETTE = ['Altro referente', 'Altro numero', 'Altra email', 'Call Granola', 'Altro'] as const
+
+function SchedaCliente({ l }: { l: LeadPiu }) {
+  const a = useMemo(() => leggiScheda(l.scheda ?? ''), [l.scheda])
+  const sito = sitoDi(l, a)
+  const [voci, setVoci] = useState<Voce[]>([])
+  const [errore, setErrore] = useState('')
+  const [apri, setApri] = useState(false)
+  const [etichetta, setEtichetta] = useState<string>(ETICHETTE[0])
+  const [altra, setAltra] = useState('')
+  const [valore, setValore] = useState('')
+  const [letto, setLetto] = useState(false)
+  useEffect(() => { leggiInfo(l.id).then((v) => { setVoci(v); setLetto(true) }, (e: Error) => setErrore(e.message)) }, [l.id])
+  // se il cliente e' condiviso, il progetto di Okay e Andrea ha sempre la scheda aggiornata
+  useEffect(() => { if (letto) void mettiScheda(l, testoScheda(l, a, voci)).catch(() => undefined) }, [letto, l, a, voci])
+  const granola = linkGranolaTutti(l.note, voci)
+  const scrivi = (v: Voce[]) => { const prima = voci; setVoci(v); setErrore(''); salvaInfo(l.id, v).catch((e: Error) => { setVoci(prima); setErrore(e.message) }) }
+  const aggiungi = () => {
+    const nome = etichetta === 'Altro' ? (altra.trim() || 'Info') : etichetta
+    if (!valore.trim()) return
+    scrivi([...voci, { etichetta: nome, valore: valore.trim() }])
+    setValore(''); setAltra(''); setApri(false)
+  }
+  const dove = a ? [a.citta, a.dal && `dal ${a.dal}`, a.dipendenti && `${a.dipendenti} dipendenti`].filter(Boolean).join(', ') : ''
+  const righe: Array<[string, React.ReactNode]> = [
+    ['Referente', l.nome],
+    ['Azienda', (a?.trovata && a.ragione) || l.azienda],
+    ['Sito', sito && <a key="sito" href={`https://${sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline underline-offset-2">{sito}</a>],
+    ['Dove', dove],
+    ['P.IVA', a?.piva],
+    ['Cosa fanno', a?.cosa],
+    ['Bilancio', a?.bilancio],
+    ...granola.map((g, i): [string, React.ReactNode] => [granola.length > 1 ? `Granola ${i + 1}` : 'Granola', (
+      <a key={g} href={g} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-blu-scuro underline underline-offset-2"><Icona nome="file" className="h-4 w-4" />Apri la call</a>
+    )]),
+    ...voci.filter((v) => !/granola/i.test(v.valore)).map((v): [string, React.ReactNode] => [v.etichetta, (
+      <span key={v.etichetta + v.valore} className="flex items-start justify-between gap-2">
+        <span className="select-all break-words">{v.valore}</span>
+        <button type="button" onClick={() => scrivi(voci.filter((x) => x !== v))} aria-label={`Togli ${v.etichetta}`}
+                className="-my-1 shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-no-testo hover:bg-no-fondo">Togli</button>
+      </span>
+    )]),
+  ]
+  return (
+    <section aria-label="Scheda cliente" className="mb-4 rounded-[12px] border border-bordo">
+      <div className="flex items-center justify-between gap-2 border-b border-bordo px-3 py-2">
+        <h3 className="text-[13.5px] font-bold text-inchiostro">Scheda cliente</h3>
+        <Codice codice={l.codice} />
+      </div>
+      <dl className="divide-y divide-bordo text-[14.5px]">
+        {righe.filter(([, v]) => v).map(([k, v], i) => (
+          <div key={`${k}-${i}`} className="grid grid-cols-[92px_1fr] gap-2 px-3 py-2">
+            <dt className="text-[13px] text-tenue">{k}</dt>
+            <dd className="min-w-0 break-words font-semibold text-inchiostro">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {a?.dubbio && <p className="border-t border-bordo bg-attesa-fondo px-3 py-2 text-[13.5px] text-attesa-testo">{a.dubbio}</p>}
+      {!a && !chiuso(l) && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">La ricerca sull’azienda parte da sola: arriva qui entro pochi minuti.</p>}
+      {a && !a.trovata && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">Azienda non trovata con certezza nei registri pubblici.</p>}
+      {errore && <p className="border-t border-bordo px-3 py-2 text-[13.5px] font-semibold text-no-testo">{errore}</p>}
+      {apri ? (
+        <div className="space-y-2 border-t border-bordo px-3 py-3">
+          <div className="flex flex-wrap gap-1.5">
+            {ETICHETTE.map((e) => (
+              <button key={e} type="button" onClick={() => setEtichetta(e)} aria-pressed={etichetta === e}
+                      className={`min-h-9 rounded-[10px] border px-3 text-[13.5px] font-semibold ${etichetta === e ? 'border-navy bg-navy text-white' : 'border-bordo bg-white text-inchiostro hover:border-tenue'}`}>{e}</button>
+            ))}
+          </div>
+          {etichetta === 'Altro' && <input value={altra} onChange={(e) => setAltra(e.target.value)} placeholder="Che cos’è (es. Commercialista)" aria-label="Che cos’è" className={campo} />}
+          <input value={valore} onChange={(e) => setValore(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') aggiungi() }} autoFocus
+                 placeholder={etichetta === 'Altro numero' ? '+39 …' : etichetta === 'Altra email' ? 'nome@azienda.it' : etichetta === 'Call Granola' ? 'Incolla il link della call' : 'Scrivi qui'} aria-label={etichetta} className={campo} />
+          <div className="flex gap-2">
+            <button type="button" onClick={aggiungi} disabled={!valore.trim()} className="min-h-11 flex-1 rounded-[10px] bg-navy px-3 text-[14.5px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva</button>
+            <button type="button" onClick={() => setApri(false)} className="min-h-11 rounded-[10px] bg-velo px-4 text-[14.5px] font-semibold text-inchiostro hover:bg-bordo">Annulla</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setApri(true)} className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t border-bordo text-[14px] font-semibold text-blu-scuro hover:bg-velo">
+          <Icona nome="piu" className="h-4 w-4" />Aggiungi info
+        </button>
+      )}
+    </section>
+  )
+}
+
+// 22/12, Dre: «eliminare selezionando che e' un doppione». Il Desk lo vede da solo (stesso numero o stessa email) e
+// chiede quale tenere: quello tolto diventa Perso con la nota «Doppione di …» e sparisce dal Desk (nel foglio resta).
+function Doppioni({ l, altri, togli, apri }: { l: LeadPiu; altri: LeadPiu[]; togli: (c: Campi) => void; apri: (id: string) => void }) {
+  if (!altri.length) return null
+  const o = altri[0]
+  const info = (x: LeadPiu) => [x.arrivato && `arrivato ${giornoOra(x.arrivato)}`, x.stato].filter(Boolean).join(', ')
+  return (
+    <div className="mb-4 rounded-[12px] border border-attesa-bordo bg-attesa-fondo px-3 py-3">
+      <p className="text-[14.5px] font-semibold text-attesa-testo">Sembra un doppione</p>
+      <p className="mt-0.5 text-[14px] text-inchiostro">
+        Stesso {o.telefono && o.telefono.replace(/\D/g, '').slice(-9) === l.telefono.replace(/\D/g, '').slice(-9) ? 'numero' : 'indirizzo email'} di <b>{o.nome || o.telefono}</b> ({info(o)}).
+        Questo: {info(l)}.
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <button type="button" onClick={() => togli({ stato: 'Perso', perso: 'Altro', note: `Doppione di ${o.nome || o.telefono}.${l.note ? ' ' + l.note : ''}` })}
+                className="min-h-10 rounded-[10px] bg-no-segno px-3 text-[14px] font-semibold text-white hover:bg-no-testo">È un doppione: togli questo</button>
+        <button type="button" onClick={() => apri(o.id)} className="min-h-10 rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’altro</button>
+      </div>
+    </div>
+  )
+}
+
+function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
   const call = inCall(l)
-  const granola = linkGranola(l)
   const titoloData = call ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
   const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
-  const sotto = (l.azienda || l.sito) ? (
-    <>
-      {l.azienda}{l.azienda && l.sito ? ', ' : ''}
-      {l.sito && <a href={`https://${l.sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline-offset-2 hover:underline">{l.sito}</a>}
-    </>
-  ) : undefined
+  const sotto = l.azienda || undefined
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
     <Foglio titolo={l.nome || l.telefono} sotto={sotto} chiudi={esci}>
+      <Doppioni l={l} altri={altri} togli={(c) => { salva(c); chiudi() }} apri={apri} />
+      <SchedaCliente l={l} />
       <div className="grid grid-cols-3 gap-2">
         {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-ok-segno text-white hover:bg-ok-testo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
@@ -363,11 +471,9 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c:
       {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
       <Condividi l={l} />
 
-      {(l.codice || l.cartella || granola) && (
+      {l.cartella && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Codice codice={l.codice} />
           {l.cartella && <a href={l.cartella} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-velo px-3 text-[14px] font-semibold text-inchiostro hover:bg-bordo"><Icona nome="cartella" className="h-4 w-4" />Cartella</a>}
-          {granola && <a href={granola} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-velo px-3 text-[14px] font-semibold text-inchiostro hover:bg-bordo"><Icona nome="file" className="h-4 w-4" />Granola</a>}
         </div>
       )}
 
@@ -430,10 +536,10 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c:
                   className="w-full resize-y rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
       </Sezione>
 
-      {(l.scheda || l.domande) && (
+      {l.domande && (
         <Sezione titolo="La scheda di Clara">
           <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
-            {[['L’azienda in breve', l.scheda], ['Domande su misura', l.domande]].filter(([, v]) => v).map(([k, v]) => (
+            {[['Domande su misura', l.domande]].filter(([, v]) => v).map(([k, v]) => (
               <div key={k} className="px-3 py-2.5">
                 <dt className="text-[13px] text-tenue">{k}</dt>
                 <dd className="whitespace-pre-line break-words text-inchiostro">{v}</dd>
@@ -594,7 +700,8 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const calPronto = !!cal
   const ora = new Date()
   // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
-  const tutti: LeadPiu[] = aggancia(dati ?? prima ?? [], cal, ora)
+  // i doppioni tolti (Perso, nota «Doppione di …») non si vedono piu'
+  const tutti: LeadPiu[] = aggancia((dati ?? prima ?? []).filter((l) => !eDoppione(l)), cal, ora)
   const lead = tutti.find((l) => l.id === aperto) ?? null
 
   // si cambia subito sullo schermo, il foglio arriva dopo con la lista vera
@@ -744,7 +851,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
-      {lead && <Scheda key={lead.id} l={lead} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {lead && <Scheda key={lead.id} l={lead} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
       {filtriAperti && (
         <Foglio titolo="Filtri" sotto="Togli la spunta a quello che non ti serve" chiudi={() => setFiltriAperti(false)}>
           {FILTRI.map(([k, nome]) => <Spunta key={k} nome={nome} si={!tolti.includes(k)} quanti={conta(k)} cambia={() => giraSpunta(k)} />)}

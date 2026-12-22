@@ -7,7 +7,7 @@ export interface Ricerca {
   stessa_azienda?: string; perche?: string; ragione_sociale?: string; piva?: string; citta?: string; forma?: string;
   dal?: string | number; dipendenti?: string | number; cosa_fanno?: string;
   bilanci?: Array<{ anno: number; fatturato?: number | null; utile?: number | null }>;
-  fonte?: string; sito?: string; verificati?: boolean; sito_letto?: number;
+  fonte?: string; sito?: string; sito_ufficiale?: string; verificati?: boolean; sito_letto?: number;
 }
 
 /** 5253993 -> «5,25 milioni», 93140 -> «93 mila», -12000 -> «perdita di 12 mila» */
@@ -40,6 +40,9 @@ export function formatta(r: Ricerca): string {
     righe.push("Bilancio non trovato.");
   }
   if (r.stessa_azienda === "probabile") righe.push("Da confermare in call: " + (r.perche || "l'abbinamento non è sicuro."));
+  // 22/12, Dre: il sito sotto il nome del lead. Si scrive solo se il modulo non l'aveva (lo legge la scheda cliente del Desk)
+  const sito = (r.sito_ufficiale || "").trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+  if (!r.sito && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(sito)) righe.push("Sito: " + sito);
   if (r.fonte) righe.push("Fonte: " + r.fonte.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, ""));
   return righe.join("\n");
 }

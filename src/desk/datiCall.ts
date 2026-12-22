@@ -208,7 +208,7 @@ function demoCalendario(): Promise<DatiCal> {
       ev('e3', 'z@esempio.it', alle(3, 11), 'Esempio senza lead nel foglio, prima ora di analisi'),
     ],
     prospect: ['a@esempio.it', 'b@esempio.it', 'c@esempio.it', 'h@esempio.it', 'd@esempio.it', 'e@esempio.it', 'tel:393330000001', 'g@esempio.it']
-      .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio della demo: tour operator con 4 autisti e 3 minivan.', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
+      .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio Viaggi S.r.l., Paese di Esempio, dal 2012, 6 dipendenti. P.IVA 00000000000.\nTour di gruppo in pullman e gite scolastiche (esempio della demo).\n2024: fatturato 1,2 milioni, utile 40 mila.\nFonte: aziende.it', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
   }), 300))
 }
 

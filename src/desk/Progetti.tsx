@@ -80,6 +80,25 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
         {p.cartella && <a href={p.cartella} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="cartella" className="h-5 w-5" />Cartella</a>}
       </div>
 
+      {/* 22/12: la scheda cliente scritta dal Desk di Dre (azienda, sito, referenti, link delle call di Granola) */}
+      {p.scheda && (
+        <>
+          <Titolo>Scheda cliente</Titolo>
+          <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
+            {p.scheda.split('\n').map((r) => { const i = r.indexOf(': '); return [r.slice(0, i), r.slice(i + 2)] }).map(([k, v], i) => (
+              <div key={i} className="grid grid-cols-[92px_1fr] gap-2 px-3 py-2">
+                <dt className="text-[13px] text-tenue">{k.replace(/^Call Granola/, 'Granola')}</dt>
+                <dd className="min-w-0 break-words font-semibold text-inchiostro">
+                  {/^https?:\/\//.test(v)
+                    ? <a href={v} target="_blank" rel="noreferrer" className="text-blu-scuro underline underline-offset-2">{/granola/i.test(v) ? 'Apri la call' : v}</a>
+                    : k === 'Sito' ? <a href={`https://${v}`} target="_blank" rel="noreferrer" className="text-blu-scuro underline underline-offset-2">{v}</a> : v}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+
       <Titolo>Stato del progetto</Titolo>
       <div className="grid grid-cols-3 gap-1.5">
         {STATI_PROGETTO.map((s) => (

@@ -13,6 +13,8 @@ export interface Progetto {
   id: string; chiave: string; nome: string; azienda: string; email: string; telefono: string; codice: string; cartella: string
   stato: StatoProgetto; accordo: string; accordo_da: string | null; accordo_il: string | null
   persone: string[]; condiviso_da: string; condiviso_il: string; aggiornato_il: string; voci: Voce[]
+  /** la scheda cliente scritta dal Desk (schema_v139); vuota finche' non c'e' */
+  scheda?: string
 }
 export interface Persona { email: string; nome: string; esterno: boolean }
 
@@ -71,7 +73,7 @@ export async function leggiProgetti(): Promise<Progetto[]> {
 
 /** Dalla scheda del lead: il cliente passa a una persona. Se il progetto c'era gia', si aggiungono la persona e i
  *  contatti freschi; stato, accordo e note restano. */
-export async function condividi(l: LeadPiu, persona: string): Promise<void> {
+export async function condividi(l: LeadPiu, persona: string, scheda = ''): Promise<void> {
   const riga = {
     chiave: chiaveLead(l), nome: l.nome || '', azienda: l.azienda || '', email: l.email || '', telefono: l.telefono || '',
     codice: l.codice || '', cartella: l.cartella || '',
@@ -83,6 +85,7 @@ export async function condividi(l: LeadPiu, persona: string): Promise<void> {
     if (c) Object.assign(c, riga, { persone: [...new Set([...c.persone, persona])], aggiornato_il: adesso() })
     else tutti.push({ ...riga, id: nuovoId(), persone: [persona], stato: 'In partenza', accordo: '', accordo_da: null, accordo_il: null, condiviso_da: DEMO_IO, condiviso_il: adesso(), aggiornato_il: adesso(), voci: [] })
     demoScrivi(tutti)
+    if (scheda) await mettiScheda(l, scheda)
     return
   }
   const { data: c, error: e1 } = await supabase.from('desk_progetti').select('id,persone').eq('chiave', riga.chiave).maybeSingle()
@@ -91,6 +94,15 @@ export async function condividi(l: LeadPiu, persona: string): Promise<void> {
     ? await supabase.from('desk_progetti').update({ ...riga, persone: [...new Set([...(c.persone as string[]), persona])], aggiornato_il: adesso() }).eq('id', c.id)
     : await supabase.from('desk_progetti').insert({ ...riga, persone: [persona] })
   if (error) throw new Error('Non sono riuscito a condividerlo.')
+  if (scheda) await mettiScheda(l, scheda)
+}
+
+/** La scheda cliente nel progetto condiviso, se il cliente e' condiviso; senza la colonna (v139 non incollata) non fa niente. */
+export async function mettiScheda(l: Pick<LeadPiu, 'email' | 'telefono'>, scheda: string): Promise<void> {
+  const chiave = chiaveLead(l)
+  if (!chiave) return
+  if (demo) { const t = demoLeggi(); const c = t.find((p) => p.chiave === chiave); if (c && c.scheda !== scheda) { c.scheda = scheda; demoScrivi(t) } return }
+  await supabase.from('desk_progetti').update({ scheda }).eq('chiave', chiave).neq('scheda', scheda)
 }
 
 /** Le chiavi dei lead gia' condivisi, con chi: per la scheda del lead. */
