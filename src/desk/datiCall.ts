@@ -35,8 +35,10 @@ export interface LeadPiu extends Lead {
   scheda?: string
   domande?: string
   call?: Call
-  /** la data del foglio, quando quella mostrata viene dal calendario */
+  /** la data del foglio, quando `data` viene dal calendario */
   dataFoglio?: string
+  /** chi e' in uno stato di call: quando Dre si e' segnato di risentirlo, se e' un orario diverso dalla call */
+  richiamo?: string
 }
 
 const CACHE = 'desk-calendario'
@@ -68,8 +70,9 @@ const inizioGiorno = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), 
 
 /**
  * Aggancia a ogni lead la sua prossima call (da oggi in poi) e il codice PS. Per chi e' in uno stato di call la data
- * mostrata diventa quella del calendario: non puo' piu' divergere. Per gli altri (es. «Da chiamare» per spostare una
- * call) la data del foglio resta il prossimo contatto e la call si vede accanto.
+ * della call (`data`) e' quella del calendario: non puo' piu' divergere. La data del foglio resta sempre di Dre: e'
+ * quando si e' segnato di risentirlo, e se non e' l'ora della call sta in `richiamo` (22/12: prima il calendario la
+ * copriva, e «chiama Marco oggi alle 14 per spostare la call» spariva dalla lista).
  */
 export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): LeadPiu[] {
   if (!cal) return lista
@@ -81,9 +84,28 @@ export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): 
     const call = email ? prossime.find((c) => c.ospiti.some((o) => o.email === email)) : undefined
     const p = pros.get(chiaveLead(l))
     const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call }
-    if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data })
+    if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data, richiamo: segnatoDaDre(l, call) ? l.data : undefined })
     return piu
   })
+}
+
+// non e' un promemoria se e' l'ora della call (la scrive «Imposta call») o quella di arrivo (la mette il foglio da solo)
+function segnatoDaDre(l: Lead, call: Call): boolean {
+  const t = l.data ? new Date(l.data).getTime() : NaN
+  if (isNaN(t)) return false
+  const vicino = (iso: string) => !!iso && Math.abs(new Date(iso).getTime() - t) < 60_000
+  return !vicino(call.inizio) && !vicino(l.arrivato)
+}
+
+/**
+ * Il prossimo momento in cui il lead serve a Dre, quello che mette in ordine la lista: il suo promemoria o la call,
+ * quello che viene prima. Un promemoria passato resta li' finche' non lo sposta o lo toglie (come per tutti gli altri
+ * lead); se la call e' gia' finita vale il promemoria.
+ */
+export function prossimaData(l: LeadPiu, ora = new Date()): string {
+  if (!l.richiamo || !l.call) return l.data
+  const finita = new Date(l.call.fine) < ora
+  return finita || new Date(l.richiamo) < new Date(l.call.inizio) ? l.richiamo : l.data
 }
 
 /** Le call in calendario (con almeno un esterno) di oggi e dei prossimi 7 giorni. */

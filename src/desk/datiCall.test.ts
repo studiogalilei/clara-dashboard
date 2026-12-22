@@ -1,6 +1,6 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
-import { aggancia, callDellaSettimana, linkFissaCall, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
+import { aggancia, callDellaSettimana, linkFissaCall, prossimaData, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
 import { TIPI_CALL, callSenzaLead, nomeDaTitolo, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
@@ -110,5 +110,33 @@ describe('le call senza lead', () => {
   it('il nome dal titolo, se no dalla mail', () => {
     expect(nomeDaTitolo('Studio Galilei - Luca Esempio - prima ora di allineamento', 'x@y.it')).toBe('Luca Esempio')
     expect(nomeDaTitolo('Call', 'mario.esempio85@gmail.com')).toBe('mario esempio')
+  })
+})
+
+// 22/12, Dre: «quel coso li' lo usavo per segnarmi quando chiamare». Il calendario copriva il suo promemoria
+describe('il promemoria di Dre e la call sono due cose', () => {
+  const ora = new Date(2026, 11, 22, 18)
+  const g = (gg: number, h: number, m = 0) => new Date(2026, 11, gg, h, m).toISOString()
+  const con = (data: string, inizio: string, stato: Lead['stato'] = 'Call conoscitiva', arrivato = g(18, 8)) => {
+    const l = { id: 'm', email: 'marco@esempio.it', telefono: '', nome: 'Marco', azienda: '', stato, data, arrivato, note: '' } as Lead
+    const c: Call = { id: 'c', inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo: '', link: 'https://meet.google.com/x', apri: '', ospiti: [{ email: l.email, risposta: '' }], calendari: [], squadra: [] }
+    return aggancia([l], { aggiornato: '', prospect: [], call: [c] }, ora)[0]
+  }
+  it('richiamarlo prima della call: la lista usa il promemoria, i messaggi la call', () => {
+    const l = con(g(22, 14), g(23, 15))
+    expect(prossimaData(l, ora)).toBe(g(22, 14))
+    expect(l.data).toBe(g(23, 15))
+  })
+  it('call finita e promemoria piu\' avanti: vale il promemoria', () => {
+    expect(prossimaData(con(g(40, 15), g(22, 16)), ora)).toBe(g(40, 15))
+  })
+  it('promemoria dopo una call ancora da fare: prima la call', () => {
+    const l = con(g(28, 10), g(23, 15))
+    expect(prossimaData(l, ora)).toBe(g(23, 15))
+    expect(l.richiamo).toBe(g(28, 10))
+  })
+  it('l\'ora della call o quella di arrivo non sono promemoria', () => {
+    expect(con(g(23, 15), g(23, 15)).richiamo).toBeUndefined()
+    expect(con(g(22, 17, 56), g(23, 15), 'Call conoscitiva', g(22, 17, 56)).richiamo).toBeUndefined()
   })
 })

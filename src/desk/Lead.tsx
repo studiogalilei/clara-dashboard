@@ -12,7 +12,7 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, callSenzaLead, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { TIPI_CALL, aggancia, callSenzaLead, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, prossimaData, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
@@ -65,8 +65,9 @@ function Pillola({ stato }: { stato: LeadT['stato'] }) {
 /** Il link della call, se e' oggi: dal calendario, o dal foglio finche' il calendario non e' collegato. */
 function linkDiOggi(l: LeadPiu, ora: Date): string {
   const link = l.call?.link || (inCall(l) ? l.link : '')
-  if (!link || !l.data) return ''
-  const d = new Date(l.data)
+  const inizio = l.call?.inizio || l.data
+  if (!link || !inizio) return ''
+  const d = new Date(inizio)
   return d.toDateString() === ora.toDateString() ? link : ''
 }
 
@@ -116,7 +117,11 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
   /** per spostarla nella lista: il posto, lo stile mentre si muove, la maniglia a sinistra */
   rif?: (el: HTMLLIElement | null) => void; stile?: CSSProperties; maniglia?: React.ReactNode; preso?: boolean
 }) {
-  const q = quando(l)
+  const ora = new Date()
+  const mostrata = prossimaData(l, ora)
+  const q = quando({ ...l, data: mostrata }, ora)
+  // la call si dice a parte quando l'ora a destra e' un'altra cosa (il promemoria di Dre)
+  const altraCall = l.call && new Date(l.call.fine) > ora && l.call.inizio !== mostrata ? new Date(l.call.inizio) : null
   const senzaInvito = daFissare([l], cal).length > 0
   return (
     <li ref={rif} style={stile} className={`carta flex flex-wrap items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
@@ -135,6 +140,8 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
             {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
+          {l.richiamo === mostrata && l.richiamo && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">Da risentire</p>}
+          {altraCall && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">Call {giorno(altraCall, ora)} alle {altraCall.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>}
           {nota && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">{nota}</p>}
         </div>
         {azione ?? <Gesti l={l} />}
@@ -262,8 +269,8 @@ function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => voi
   if (!aperto) {
     return (
       <button type="button" onClick={() => { setAperto(true); setStato('pronto') }}
-              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blu-scuro text-[15px] font-semibold text-white hover:bg-navy">
-        <Icona nome="oggi" className="h-5 w-5" /> Imposta call
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] text-[14px] font-semibold text-blu-scuro hover:underline">
+        <Icona nome="piu" className="h-4 w-4" /> Imposta call con invito
       </button>
     )
   }
@@ -443,7 +450,9 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
   const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
   const call = inCall(l)
-  const titoloData = call ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
+  // sempre in vista, anche con una call in calendario (Dre, 22/12): e' il suo promemoria, la call e' un'altra cosa
+  const segnata = call && l.call ? l.richiamo ?? '' : l.data
+  const titoloData = call && !cal ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
   const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
   const sotto = l.azienda || undefined
@@ -468,6 +477,34 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
         </Sezione>
       )}
 
+      <Sezione titolo={titoloData}>
+        {/* la riga si tocca e si apre il calendario del telefono: niente campo che esce dai bordi */}
+        <label className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] bg-velo px-3 hover:bg-bordo">
+          <Icona nome="oggi" className="h-5 w-5 shrink-0 text-inchiostro" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15.5px] font-semibold text-inchiostro">{segnata ? giornoOra(segnata) : 'Nessun promemoria'}</span>
+          </span>
+          <span className="shrink-0 text-[13.5px] font-semibold text-blu-scuro">{segnata ? 'Cambia' : 'Scegli'}</span>
+          <input type="datetime-local" value={perInput(segnata)} aria-label={titoloData}
+                 onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* il telefono lo apre da solo */ } }}
+                 onChange={(e) => { if (e.target.value) salva({ data: new Date(e.target.value).toISOString() }) }}
+                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+        </label>
+        {!chiuso(l) && (
+          <div className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+            {scorciatoie().map((s) => (
+              <button key={s.nome} type="button" onClick={() => salva({ data: s.d.toISOString() })}
+                      className="min-h-9 shrink-0 rounded-[10px] border border-bordo bg-white px-3 text-[13.5px] font-semibold text-inchiostro transition-colors duration-150 hover:border-tenue">{s.nome}</button>
+            ))}
+          </div>
+        )}
+        {/* la data del foglio uguale alla call = nessun promemoria */}
+        {l.richiamo && l.call && (
+          <button type="button" onClick={() => salva({ data: l.call!.inizio })}
+                  className="mt-1 inline-flex min-h-11 items-center text-[14px] font-semibold text-blu-scuro hover:underline">Fatto, togli il promemoria</button>
+        )}
+      </Sezione>
+
       {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
       <Condividi l={l} />
 
@@ -482,9 +519,6 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
           <div className="rounded-[10px] border border-ok-bordo bg-ok-fondo px-3 py-2.5">
             <p className="text-[15.5px] font-semibold text-ok-testo">{giornoOra(l.call.inizio)}</p>
             <p className="text-[14px] text-inchiostro">{l.call.titolo}</p>
-            {l.dataFoglio && new Date(l.dataFoglio).getTime() !== new Date(l.call.inizio).getTime() && (
-              <p className="mt-1 text-[13.5px] text-inchiostro">Nel foglio c’era {giornoOra(l.dataFoglio)}: vale il calendario.</p>
-            )}
             <div className="mt-2 flex flex-wrap gap-2">
               {l.call.link && <a href={l.call.link} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-ok-segno px-3 text-[14px] font-semibold text-white hover:bg-ok-testo">Entra nella call</a>}
               {l.call.apri && <a href={l.call.apri} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’invito</a>}
@@ -498,33 +532,10 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
         <Sezione titolo="In calendario">
           <div className="rounded-[10px] border border-no-bordo bg-no-fondo px-3 py-2.5">
             <p className="text-[15px] font-semibold text-no-testo">Nessun invito in calendario per {l.email || 'questo lead'}.</p>
-            <p className="mt-1 text-[14px] text-inchiostro">Usa «Imposta call» qui sopra: l’invito parte da solo.</p>
+            <p className="mt-1 text-[14px] text-inchiostro">Usa «Imposta call con invito» qui sopra: l’invito parte da solo.</p>
           </div>
         </Sezione>
       )}
-
-      {!l.call && <Sezione titolo={call && cal ? 'Promemoria nel foglio' : titoloData}>
-        {/* la riga si tocca e si apre il calendario del telefono: niente campo che esce dai bordi */}
-        <label className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] bg-velo px-3 hover:bg-bordo">
-          <Icona nome="oggi" className="h-5 w-5 shrink-0 text-inchiostro" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15.5px] font-semibold text-inchiostro">{l.data ? giornoOra(l.data) : 'Scegli giorno e ora'}</span>
-          </span>
-          <span className="shrink-0 text-[13.5px] font-semibold text-blu-scuro">Cambia</span>
-          <input type="datetime-local" value={perInput(l.data)} aria-label={titoloData}
-                 onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* il telefono lo apre da solo */ } }}
-                 onChange={(e) => { if (e.target.value) salva({ data: new Date(e.target.value).toISOString() }) }}
-                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-        </label>
-        {!chiuso(l) && (
-          <div className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-            {scorciatoie().map((s) => (
-              <button key={s.nome} type="button" onClick={() => salva({ data: s.d.toISOString() })}
-                      className="min-h-9 shrink-0 rounded-[10px] border border-bordo bg-white px-3 text-[13.5px] font-semibold text-inchiostro transition-colors duration-150 hover:border-tenue">{s.nome}</button>
-            ))}
-          </div>
-        )}
-      </Sezione>}
 
       <Sezione titolo="Chi lo segue">
         <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
@@ -759,7 +770,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
   const fineOggi = new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
-  const tempo = (l: LeadPiu) => (l.data ? new Date(l.data).getTime() : NaN)
+  const tempo = (l: LeadPiu) => { const d = prossimaData(l, ora); return d ? new Date(d).getTime() : NaN }
   const indietro = (l: LeadPiu) => tempo(l) < ora.getTime() - 3_600_000
   // i promemoria prima delle call, con le date del calendario; una call senza invito non si ricorda: prima si fissa
   const daMandare = new Map<string, Messaggio>()
@@ -771,7 +782,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   }
   const dentro: Record<Filtro, (l: LeadPiu) => boolean> = {
     oggi: (l) => !indietro(l) && tempo(l) < fineOggi,
-    chiamare: (l) => l.stato === 'Da chiamare' || l.stato === 'Non risponde' || indietro(l) || daFissare([l], calPronto).length > 0,
+    chiamare: (l) => l.stato === 'Da chiamare' || l.stato === 'Non risponde' || !!l.richiamo || indietro(l) || daFissare([l], calPronto).length > 0,
     prossimi: (l) => tempo(l) >= fineOggi,
     promemoria: (l) => daMandare.has(l.id),
   }
@@ -798,8 +809,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     } : undefined
     return <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} promemoria={promemoria} />
   }
-  const gruppi = [...scelti.reduce((m, l) => {
-    const f = fascia(l, ora)
+  const inFila = [...scelti].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0)
+  const gruppi = [...inFila.reduce((m, l) => {
+    const f = fascia({ ...l, data: prossimaData(l, ora) }, ora)
     const x = m.get(f.chiave) ?? { f, righe: [] as LeadPiu[] }
     x.righe.push(l)
     return m.set(f.chiave, x)
