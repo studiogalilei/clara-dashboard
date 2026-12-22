@@ -7,8 +7,8 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
-import { LINK_CAL, apriWhatsapp, dalModulo, testoNuovo } from './regoleChat'
-import { segnaInviato } from './datiChat'
+import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, testoNuovo, type Messaggio } from './regoleChat'
+import { leggiInviati, segnaInviato } from './datiChat'
 import { aggancia, daFissare, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
 import { Codice } from './Squadra'
 import {
@@ -103,7 +103,7 @@ function Gesti({ l }: { l: LeadPiu }) {
   )
 }
 
-function Carta({ l, cal, apri }: { l: LeadPiu; cal: boolean; apri: () => void }) {
+function Carta({ l, cal, apri, azione, nota }: { l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string }) {
   const q = quando(l)
   const senzaInvito = daFissare([l], cal).length > 0
   return (
@@ -122,8 +122,9 @@ function Carta({ l, cal, apri }: { l: LeadPiu; cal: boolean; apri: () => void })
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
             {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
+          {nota && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">{nota}</p>}
         </div>
-        <Gesti l={l} />
+        {azione ?? <Gesti l={l} />}
       </div>
     </li>
   )
@@ -413,6 +414,34 @@ function Strumenti({ avvisa }: { avvisa: (t: string) => void }) {
   )
 }
 
+// 22/12, Dre: «mantieni la semplicita' di prima, dammi una roba che posso cliccare per scegliere i filtri»:
+// tocchi un filtro e vedi solo quei lead, cosi' lavori solo su quello. Tutti e' la lista di sempre.
+type Filtro = 'tutti' | 'oggi' | 'prossimi' | 'chiamare' | 'indietro' | 'promemoria'
+const FILTRI: Array<[Filtro, string]> = [
+  ['tutti', 'Tutti'], ['oggi', 'Oggi'], ['prossimi', 'Prossimi giorni'], ['chiamare', 'Da chiamare'], ['indietro', 'Indietro'], ['promemoria', 'Promemoria'],
+]
+const SPIEGA: Record<Filtro, string> = {
+  tutti: '', oggi: 'Quelli da sentire oggi.', prossimi: 'Quelli dei prossimi giorni.', chiamare: 'Da chiamare e chi non ha risposto.',
+  indietro: 'L’ora è passata e la scheda non è stata aggiornata: com’è andata?', promemoria: 'Messaggi pronti per chi ha una call: tocchi Manda e WhatsApp si apre già scritto.',
+}
+const FILTRO_SALVATO = 'desk-filtro'
+
+function Filtri({ scelto, cambia, quanti }: { scelto: Filtro; cambia: (f: Filtro) => void; quanti: Record<Filtro, number> }) {
+  return (
+    <div role="tablist" aria-label="Filtri" className="-mx-[max(0.875rem,env(safe-area-inset-left))] mb-3 flex gap-2 overflow-x-auto px-[max(0.875rem,env(safe-area-inset-left))] pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+      {FILTRI.map(([k, nome]) => {
+        const si = k === scelto
+        return (
+          <button key={k} type="button" role="tab" aria-selected={si} onClick={() => cambia(k)}
+                  className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold transition-colors duration-150 ${si ? 'bg-navy text-white' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
+            {nome}<span className={si ? 'text-white/80' : 'text-tenue'}>{quanti[k]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 const CAMPO_CERCA = 'min-h-11 w-full rounded-xl border border-bordo bg-white pl-10 pr-3 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
 
 export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
@@ -423,6 +452,13 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
   const [cerca, setCerca] = useState('')
+  const [filtro, setFiltroStato] = useState<Filtro>(() => {
+    const f = (typeof localStorage !== 'undefined' && localStorage.getItem(FILTRO_SALVATO)) as Filtro | null
+    return f && FILTRI.some(([k]) => k === f) ? f : 'tutti'
+  })
+  const setFiltro = useCallback((f: Filtro) => { setFiltroStato(f); try { localStorage.setItem(FILTRO_SALVATO, f) } catch { /* niente */ } }, [])
+  const inviati = useDati(leggiInviati)
+  const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
 
@@ -456,7 +492,24 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
 
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  const gruppi = [...aperti.reduce((m, l) => {
+  const fineOggi = new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
+  const t = (l: LeadPiu) => (l.data ? new Date(l.data).getTime() : NaN)
+  const promemoria = messaggi(aperti, ora).adesso
+    .filter((m) => m.tipo === 'video' || m.tipo === 'promemoria' || m.tipo === 'unora')
+    .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
+    // una call senza invito non si ricorda al lead: prima si fissa
+    .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
+  const scelti: Record<Exclude<Filtro, 'promemoria'>, LeadPiu[]> = {
+    tutti: aperti,
+    oggi: aperti.filter((l) => fascia(l, ora).chiave === 'oggi'),
+    prossimi: aperti.filter((l) => t(l) >= fineOggi),
+    chiamare: aperti.filter((l) => l.stato === 'Da chiamare' || l.stato === 'Non risponde'),
+    // l'ora e' passata da piu' di un'ora e nessuno ha aggiornato la scheda
+    indietro: aperti.filter((l) => t(l) < ora.getTime() - 3_600_000),
+  }
+  const quanti: Record<Filtro, number> = { ...Object.fromEntries(Object.entries(scelti).map(([k, v]) => [k, v.length])) as Record<Exclude<Filtro, 'promemoria'>, number>, promemoria: promemoria.length }
+  const manda = (m: Messaggio) => { setFatti((f) => ({ ...f, [m.chiave]: true })); void segnaInviato(m.chiave).catch(() => undefined) }
+  const gruppi = filtro === 'promemoria' ? [] : [...scelti[filtro].reduce((m, l) => {
     const f = fascia(l, ora)
     const x = m.get(f.chiave) ?? { f, righe: [] as LeadPiu[] }
     x.righe.push(l)
@@ -492,9 +545,11 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
             <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
             <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca: PS03, nome, azienda" className={CAMPO_CERCA} />
           </label>
+          {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
           {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
           {statoCal}
-          {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
+          {!trovati && <Filtri scelto={filtro} cambia={setFiltro} quanti={quanti} />}
+          {!trovati && SPIEGA[filtro] && <p className="mb-3 px-1 text-[14px] text-inchiostro">{SPIEGA[filtro]}</p>}
         </>
       )}
 
@@ -505,7 +560,18 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
               ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : !gruppi.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
+              : filtro === 'promemoria'
+                ? (promemoria.length ? <ul className="space-y-2.5">{promemoria.map((m) => {
+                    const l = m.lead as LeadPiu
+                    return <Carta key={m.chiave} l={l} cal={calPronto} apri={() => setAperto(l.id)} nota={m.call ? `${m.cosa}, call ${giorno(m.call, ora)} alle ${m.call.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : m.cosa}
+                                  azione={l.telefono ? (
+                                    <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
+                                       aria-label={`Manda il promemoria a ${l.nome} su WhatsApp`}
+                                       className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-ok-segno px-3.5 text-[14.5px] font-semibold text-white hover:bg-ok-testo">
+                                      <Icona nome="whatsapp" className="h-[18px] w-[18px]" /> Manda
+                                    </a>) : null} />
+                  })}</ul> : <Vuoto>Nessun promemoria da mandare adesso.</Vuoto>)
+              : !gruppi.length ? <Vuoto>{filtro === 'tutti' ? 'Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.' : 'Nessuno qui. Tocca Tutti per vedere la lista intera.'}</Vuoto>
                 : gruppi.map(({ f, righe }) => (
                   <section key={f.chiave} className="mb-6">
                     <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
