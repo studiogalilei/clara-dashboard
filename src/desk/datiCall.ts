@@ -211,3 +211,48 @@ function demoCalendario(): Promise<DatiCal> {
       .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio della demo: tour operator con 4 autisti e 3 minivan.', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
   }), 300))
 }
+
+// ---------- Imposta call (22/12, Dre) ----------
+// «Imposta call» nella scheda del lead: scelgo il tipo, il giorno e l'ora, premo, e al lead arriva l'invito Google
+// Calendar con il link Meet (lo crea lo script, a nome di Dre). Nomi puliti, da dire anche a un cliente di un anno.
+
+export type TipoCall = 'conoscitiva' | 'proposta' | 'allineamento' | 'firma'
+export const TIPI_CALL: Array<{ tipo: TipoCall; nome: string; minuti: number; stato?: Lead['stato'] }> = [
+  { tipo: 'conoscitiva', nome: 'Call conoscitiva', minuti: 60, stato: 'Call conoscitiva' },
+  { tipo: 'proposta', nome: 'Presentazione proposta', minuti: 60, stato: 'Call offerta' },
+  { tipo: 'allineamento', nome: 'Call di allineamento', minuti: 30 },
+  { tipo: 'firma', nome: 'Firma contratto', minuti: 30 },
+]
+
+/** Il testo dell'invito: lo legge il lead, quindi niente note interne. Del lei, firmato da Dre. */
+export function testoInvito(tipo: TipoCall, l: Pick<Lead, 'nome'>): string {
+  const nome = (l.nome || '').trim().split(/\s+/)[0]
+  const saluto = nome ? `Buongiorno ${nome.charAt(0).toUpperCase()}${nome.slice(1).toLowerCase()},` : 'Buongiorno,'
+  const corpo: Record<TipoCall, string> = {
+    conoscitiva: 'come anticipato, in questa call capiamo insieme come lavorate oggi e dove possiamo farvi risparmiare tempo. Dura un\'ora ed è offerta da Studio Galilei.',
+    proposta: 'come d\'accordo, in questa call le presento la proposta su misura per voi.',
+    allineamento: 'ci sentiamo per fare il punto insieme e decidere i prossimi passi.',
+    firma: 'ci sentiamo per rivedere insieme il contratto e chiudere gli ultimi dettagli.',
+  }
+  return `${saluto} ${corpo[tipo]} Il link per collegarsi è in questo invito. Se l'orario non le va bene, risponda pure qui e lo spostiamo.\n\nDramane Yigo, Studio Galilei`
+}
+
+export interface CallImpostata { link: string; apri: string; inizio: string }
+
+export async function impostaCall(l: LeadPiu, tipo: TipoCall, inizio: Date): Promise<CallImpostata> {
+  const t = TIPI_CALL.find((x) => x.tipo === tipo)!
+  if (demo) {
+    await new Promise((r) => setTimeout(r, 500))
+    return { link: 'https://meet.google.com/esempio', apri: '', inizio: inizio.toISOString() }
+  }
+  const { data, error } = await supabase.functions.invoke('desk-call', {
+    body: { azione: 'imposta', tipo, minuti: t.minuti, email: l.email, nome: l.nome, inizio: inizio.toISOString(), descrizione: testoInvito(tipo, l) },
+  })
+  if (error) {
+    let perche = ''
+    try { perche = (await (error as { context?: Response }).context?.json())?.perche ?? '' } catch { /* niente */ }
+    throw new Error(perche || 'Non sono riuscito a impostare la call. Controlla su Google Calendar prima di riprovare.')
+  }
+  if (!data?.ok) throw new Error(data?.perche || 'Non sono riuscito a impostare la call.')
+  return { link: data.link ?? '', apri: data.apri ?? '', inizio: data.inizio ?? inizio.toISOString() }
+}

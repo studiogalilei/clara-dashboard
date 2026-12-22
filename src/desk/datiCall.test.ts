@@ -1,6 +1,7 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
 import { aggancia, callDellaSettimana, linkFissaCall, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
+import { TIPI_CALL, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
 const ORA = new Date(2026, 11, 21, 17, 0)
@@ -73,5 +74,17 @@ describe('il calendario comanda', () => {
     expect(u.searchParams.get('vcon')).toBe('meet')
     expect(u.searchParams.get('details')).not.toContain('nota interna')
     expect(u.searchParams.get('text')).toContain('le proposte')
+  })
+})
+
+describe('Imposta call', () => {
+  it('l\'invito saluta per nome, firma Dre e non porta note interne', () => {
+    const t = testoInvito('proposta', { nome: 'MARIO rossi' })
+    expect(t.startsWith('Buongiorno Mario,')).toBe(true)
+    expect(t).toContain('proposta su misura')
+    expect(t.endsWith('Dramane Yigo, Studio Galilei')).toBe(true)
+  })
+  it('quattro tipi, con durata', () => {
+    expect(TIPI_CALL.map((x) => x.nome)).toEqual(['Call conoscitiva', 'Presentazione proposta', 'Call di allineamento', 'Firma contratto'])
   })
 })

@@ -7,9 +7,9 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
-import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, testoNuovo, type Messaggio } from './regoleChat'
-import { leggiInviati, segnaInviato } from './datiChat'
-import { aggancia, daFissare, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
+import { LINK_CAL, apriWhatsapp, dalModulo, propostaCall, testoNuovo } from './regoleChat'
+import { segnaInviato } from './datiChat'
+import { TIPI_CALL, aggancia, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
@@ -205,7 +205,68 @@ function scorciatoie(): Array<{ nome: string; d: Date }> {
   ]
 }
 
-function Scheda({ l, salva, chiudi, cal }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean }) {
+/** 22/12, Dre: «Imposta call». Tipo, giorno e ora; premi e al lead arriva l'invito con il Meet, senza aprire il calendario.
+ *  L'invito parte solo dal tasto: e' il clic di Dre a decidere. */
+function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => void; fatto: () => void }) {
+  const [aperto, setAperto] = useState(false)
+  const [tipo, setTipo] = useState<TipoCall>(l.stato === 'Call offerta' || l.stato === 'Offerte da preparare' ? 'proposta' : l.stato === 'Follow-up' ? 'allineamento' : 'conoscitiva')
+  const [quando, setQuando] = useState(() => perInput((l.data && new Date(l.data) > new Date() ? new Date(l.data) : propostaCall(new Date())).toISOString()))
+  const [stato, setStato] = useState<'pronto' | 'invio' | 'ok' | 'errore'>('pronto')
+  const [messaggio, setMessaggio] = useState('')
+  const t = TIPI_CALL.find((x) => x.tipo === tipo)!
+  const nomi = Object.fromEntries(TIPI_CALL.map((x) => [x.nome, x.tipo])) as Record<string, TipoCall>
+  const imposta = async () => {
+    if (stato === 'invio') return
+    setStato('invio')
+    try {
+      const r = await impostaCall(l, tipo, new Date(quando))
+      salva({ ...(t.stato ? { stato: t.stato } : {}), data: r.inizio })
+      setStato('ok')
+      setMessaggio(`Invito mandato a ${l.email}: ${t.nome}, ${giornoOra(r.inizio)}.`)
+      fatto()
+    } catch (e) {
+      setStato('errore')
+      setMessaggio(e instanceof Error ? e.message : 'Non sono riuscito a impostare la call.')
+    }
+  }
+  if (!aperto) {
+    return (
+      <button type="button" onClick={() => { setAperto(true); setStato('pronto') }}
+              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blu-scuro text-[15px] font-semibold text-white hover:bg-navy">
+        <Icona nome="oggi" className="h-5 w-5" /> Imposta call
+      </button>
+    )
+  }
+  return (
+    <Sezione titolo="Imposta call">
+      <div className="rounded-xl border border-bordo p-3">
+        <Griglia valori={TIPI_CALL.map((x) => x.nome)} scelto={t.nome} cambia={(n) => setTipo(nomi[n])} />
+        <label className="mt-3 block text-[14px] font-semibold text-inchiostro">Giorno e ora
+          <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)}
+                 className="mt-1 block min-h-11 w-full rounded-[10px] border border-bordo bg-white px-3 text-[16px] text-inchiostro focus:border-blu-scuro focus:outline-none" />
+        </label>
+        <p className="mt-2 text-[13.5px] text-inchiostro">
+          {l.email ? <>Dura {t.minuti} minuti. A <b>{l.email}</b> arriva l’invito «{t.nome} · Studio Galilei» con il link Meet.</> : <b className="text-no-testo">Manca la mail del lead: aggiungila nel foglio prima di impostare la call.</b>}
+        </p>
+        {stato === 'ok' && <p role="status" className="mt-2 rounded-[10px] bg-ok-fondo px-3 py-2 text-[14px] font-semibold text-ok-testo">{messaggio}</p>}
+        {stato === 'errore' && <p role="alert" className="mt-2 rounded-[10px] bg-no-fondo px-3 py-2 text-[14px] font-semibold text-no-testo">{messaggio}</p>}
+        <div className="mt-3 flex gap-2">
+          {stato !== 'ok' && (
+            <button type="button" onClick={() => { void imposta() }} disabled={!l.email || !quando || stato === 'invio'}
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-ok-segno px-4 text-[15px] font-semibold text-white hover:bg-ok-testo disabled:opacity-50">
+              {stato === 'invio' ? 'Mando l’invito…' : 'Imposta e manda l’invito'}
+            </button>
+          )}
+          <button type="button" onClick={() => setAperto(false)} className="inline-flex min-h-11 items-center rounded-[10px] bg-velo px-4 text-[15px] font-semibold text-inchiostro hover:bg-bordo">
+            {stato === 'ok' ? 'Chiudi' : 'Annulla'}
+          </button>
+        </div>
+      </div>
+    </Sezione>
+  )
+}
+
+function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
@@ -240,6 +301,8 @@ function Scheda({ l, salva, chiudi, cal }: { l: LeadPiu; salva: (c: Campi) => vo
         </Sezione>
       )}
 
+      {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
+
       {(l.codice || l.cartella || granola) && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Codice codice={l.codice} />
@@ -269,10 +332,7 @@ function Scheda({ l, salva, chiudi, cal }: { l: LeadPiu; salva: (c: Campi) => vo
         <Sezione titolo="In calendario">
           <div className="rounded-[10px] border border-no-bordo bg-no-fondo px-3 py-2.5">
             <p className="text-[15px] font-semibold text-no-testo">Nessun invito in calendario per {l.email || 'questo lead'}.</p>
-            <a href={linkFissaCall(l)} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-blu-scuro px-4 text-[14.5px] font-semibold text-white hover:bg-navy">
-              <Icona nome="oggi" className="h-[18px] w-[18px]" />Fissa call
-            </a>
-            <p className="mt-2 text-[13.5px] text-inchiostro">Si apre Google Calendar già compilato, con il lead invitato e il Meet. Controlli e salvi tu.</p>
+            <p className="mt-1 text-[14px] text-inchiostro">Usa «Imposta call» qui sopra: l’invito parte da solo.</p>
           </div>
         </Sezione>
       )}
@@ -414,31 +474,31 @@ function Strumenti({ avvisa }: { avvisa: (t: string) => void }) {
   )
 }
 
-// 22/12, Dre: «mantieni la semplicita' di prima, dammi una roba che posso cliccare per scegliere i filtri»:
-// tocchi un filtro e vedi solo quei lead, cosi' lavori solo su quello. Tutti e' la lista di sempre.
-type Filtro = 'tutti' | 'oggi' | 'prossimi' | 'chiamare' | 'indietro' | 'promemoria'
-const FILTRI: Array<[Filtro, string]> = [
-  ['tutti', 'Tutti'], ['oggi', 'Oggi'], ['prossimi', 'Prossimi giorni'], ['chiamare', 'Da chiamare'], ['indietro', 'Indietro'], ['promemoria', 'Promemoria'],
+// 22/12, Dre: «un bottone solo, Filtri: si apre un riquadro con la lista, deseleziono quelli che non mi interessano
+// e restano solo quelli che mi interessano». Tutto spuntato di base; la scelta resta anche riaprendo il Desk.
+// Due elenchi: quando (ogni lead sta in uno solo) e stato. Un lead si vede se sono spuntati il suo quando e il suo stato.
+type Quando = 'indietro' | 'oggi' | 'prossimi' | 'senza'
+const QUANDO: Array<[Quando, string]> = [['indietro', 'Indietro (non aggiornati)'], ['oggi', 'Oggi'], ['prossimi', 'Prossimi giorni'], ['senza', 'Senza data']]
+const STATI_FILTRO: Array<[string, string]> = [
+  ['Da chiamare', 'Da chiamare'], ['Call conoscitiva', 'Call conoscitiva'], ['Offerte da preparare', 'Offerte da preparare'],
+  ['Call offerta', 'Call offerta'], ['Follow-up', 'Follow-up'], ['Non risponde', 'Non risponde'],
 ]
-const SPIEGA: Record<Filtro, string> = {
-  tutti: '', oggi: 'Quelli da sentire oggi.', prossimi: 'Quelli dei prossimi giorni.', chiamare: 'Da chiamare e chi non ha risposto.',
-  indietro: 'L’ora è passata e la scheda non è stata aggiornata: com’è andata?', promemoria: 'Messaggi pronti per chi ha una call: tocchi Manda e WhatsApp si apre già scritto.',
-}
-const FILTRO_SALVATO = 'desk-filtro'
+const FILTRO_SALVATO = 'desk-filtri-tolti'
 
-function Filtri({ scelto, cambia, quanti }: { scelto: Filtro; cambia: (f: Filtro) => void; quanti: Record<Filtro, number> }) {
+function quandoDi(l: LeadPiu, ora: Date): Quando {
+  if (!l.data) return 'senza'
+  const t = new Date(l.data).getTime()
+  if (t < ora.getTime() - 3_600_000) return 'indietro'
+  return t < new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime() ? 'oggi' : 'prossimi'
+}
+
+function Spunta({ nome, si, quanti, cambia }: { nome: string; si: boolean; quanti: number; cambia: () => void }) {
   return (
-    <div role="tablist" aria-label="Filtri" className="-mx-[max(0.875rem,env(safe-area-inset-left))] mb-3 flex gap-2 overflow-x-auto px-[max(0.875rem,env(safe-area-inset-left))] pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
-      {FILTRI.map(([k, nome]) => {
-        const si = k === scelto
-        return (
-          <button key={k} type="button" role="tab" aria-selected={si} onClick={() => cambia(k)}
-                  className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold transition-colors duration-150 ${si ? 'bg-navy text-white' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
-            {nome}<span className={si ? 'text-white/80' : 'text-tenue'}>{quanti[k]}</span>
-          </button>
-        )
-      })}
-    </div>
+    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] px-2 hover:bg-velo">
+      <input type="checkbox" checked={si} onChange={cambia} className="h-5 w-5 shrink-0 accent-[var(--color-blu-scuro)]" />
+      <span className="flex-1 text-[15.5px] font-semibold text-inchiostro">{nome}</span>
+      <span className="text-[14px] text-inchiostro">{quanti}</span>
+    </label>
   )
 }
 
@@ -452,13 +512,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
   const [cerca, setCerca] = useState('')
-  const [filtro, setFiltroStato] = useState<Filtro>(() => {
-    const f = (typeof localStorage !== 'undefined' && localStorage.getItem(FILTRO_SALVATO)) as Filtro | null
-    return f && FILTRI.some(([k]) => k === f) ? f : 'tutti'
-  })
-  const setFiltro = useCallback((f: Filtro) => { setFiltroStato(f); try { localStorage.setItem(FILTRO_SALVATO, f) } catch { /* niente */ } }, [])
-  const inviati = useDati(leggiInviati)
-  const [fatti, setFatti] = useState<Record<string, boolean>>({})
+  const [tolti, setToltiStato] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(FILTRO_SALVATO) || '[]') } catch { return [] } })
+  const setTolti = useCallback((t: string[]) => { setToltiStato(t); try { localStorage.setItem(FILTRO_SALVATO, JSON.stringify(t)) } catch { /* niente */ } }, [])
+  const [filtriAperti, setFiltriAperti] = useState(false)
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
 
@@ -492,24 +548,12 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
 
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  const fineOggi = new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
-  const t = (l: LeadPiu) => (l.data ? new Date(l.data).getTime() : NaN)
-  const promemoria = messaggi(aperti, ora).adesso
-    .filter((m) => m.tipo === 'video' || m.tipo === 'promemoria' || m.tipo === 'unora')
-    .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
-    // una call senza invito non si ricorda al lead: prima si fissa
-    .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
-  const scelti: Record<Exclude<Filtro, 'promemoria'>, LeadPiu[]> = {
-    tutti: aperti,
-    oggi: aperti.filter((l) => fascia(l, ora).chiave === 'oggi'),
-    prossimi: aperti.filter((l) => t(l) >= fineOggi),
-    chiamare: aperti.filter((l) => l.stato === 'Da chiamare' || l.stato === 'Non risponde'),
-    // l'ora e' passata da piu' di un'ora e nessuno ha aggiornato la scheda
-    indietro: aperti.filter((l) => t(l) < ora.getTime() - 3_600_000),
-  }
-  const quanti: Record<Filtro, number> = { ...Object.fromEntries(Object.entries(scelti).map(([k, v]) => [k, v.length])) as Record<Exclude<Filtro, 'promemoria'>, number>, promemoria: promemoria.length }
-  const manda = (m: Messaggio) => { setFatti((f) => ({ ...f, [m.chiave]: true })); void segnaInviato(m.chiave).catch(() => undefined) }
-  const gruppi = filtro === 'promemoria' ? [] : [...scelti[filtro].reduce((m, l) => {
+  const visibile = (l: LeadPiu) => !tolti.includes(quandoDi(l, ora)) && !tolti.includes(l.stato)
+  const scelti = aperti.filter(visibile)
+  const contaQuando = (q: Quando) => aperti.filter((l) => quandoDi(l, ora) === q).length
+  const contaStato = (st: string) => aperti.filter((l) => l.stato === st).length
+  const giraSpunta = (k: string) => setTolti(tolti.includes(k) ? tolti.filter((x) => x !== k) : [...tolti, k])
+  const gruppi = [...scelti.reduce((m, l) => {
     const f = fascia(l, ora)
     const x = m.get(f.chiave) ?? { f, righe: [] as LeadPiu[] }
     x.righe.push(l)
@@ -548,8 +592,12 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
           {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
           {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
           {statoCal}
-          {!trovati && <Filtri scelto={filtro} cambia={setFiltro} quanti={quanti} />}
-          {!trovati && SPIEGA[filtro] && <p className="mb-3 px-1 text-[14px] text-inchiostro">{SPIEGA[filtro]}</p>}
+          {!trovati && (
+            <button type="button" onClick={() => setFiltriAperti(true)}
+                    className={`mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors duration-150 ${tolti.length ? 'bg-navy text-white' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
+              <Icona nome="filtro" className="h-4 w-4" /> Filtri{tolti.length ? `: ${scelti.length} di ${aperti.length}` : ''}
+            </button>
+          )}
         </>
       )}
 
@@ -560,18 +608,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
               ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : filtro === 'promemoria'
-                ? (promemoria.length ? <ul className="space-y-2.5">{promemoria.map((m) => {
-                    const l = m.lead as LeadPiu
-                    return <Carta key={m.chiave} l={l} cal={calPronto} apri={() => setAperto(l.id)} nota={m.call ? `${m.cosa}, call ${giorno(m.call, ora)} alle ${m.call.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : m.cosa}
-                                  azione={l.telefono ? (
-                                    <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
-                                       aria-label={`Manda il promemoria a ${l.nome} su WhatsApp`}
-                                       className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-ok-segno px-3.5 text-[14.5px] font-semibold text-white hover:bg-ok-testo">
-                                      <Icona nome="whatsapp" className="h-[18px] w-[18px]" /> Manda
-                                    </a>) : null} />
-                  })}</ul> : <Vuoto>Nessun promemoria da mandare adesso.</Vuoto>)
-              : !gruppi.length ? <Vuoto>{filtro === 'tutti' ? 'Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.' : 'Nessuno qui. Tocca Tutti per vedere la lista intera.'}</Vuoto>
+              : !gruppi.length ? <Vuoto>{tolti.length ? 'Nessuno con questi filtri. Apri Filtri e rimetti le spunte.' : 'Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.'}</Vuoto>
                 : gruppi.map(({ f, righe }) => (
                   <section key={f.chiave} className="mb-6">
                     <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
@@ -584,7 +621,19 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
-      {lead && <Scheda key={lead.id} l={lead} cal={calPronto} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {lead && <Scheda key={lead.id} l={lead} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {filtriAperti && (
+        <Foglio titolo="Filtri" sotto="Togli la spunta a quello che non ti serve" chiudi={() => setFiltriAperti(false)}>
+          <p className="mb-1 text-[13px] font-bold uppercase tracking-[0.06em] text-inchiostro">Quando</p>
+          {QUANDO.map(([k, nome]) => <Spunta key={k} nome={nome} si={!tolti.includes(k)} quanti={contaQuando(k)} cambia={() => giraSpunta(k)} />)}
+          <p className="mb-1 mt-4 text-[13px] font-bold uppercase tracking-[0.06em] text-inchiostro">Stato</p>
+          {STATI_FILTRO.map(([k, nome]) => <Spunta key={k} nome={nome} si={!tolti.includes(k)} quanti={contaStato(k)} cambia={() => giraSpunta(k)} />)}
+          <div className="mt-4 flex gap-2">
+            <button type="button" onClick={() => setTolti([])} className="min-h-11 flex-1 rounded-[10px] bg-velo text-[15px] font-semibold text-inchiostro hover:bg-bordo">Rimetti tutto</button>
+            <button type="button" onClick={() => setFiltriAperti(false)} className="min-h-11 flex-1 rounded-[10px] bg-blu-scuro text-[15px] font-semibold text-white hover:bg-navy">Mostra {scelti.length}</button>
+          </div>
+        </Foglio>
+      )}
       {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
       {avviso}
     </div>
