@@ -23,18 +23,23 @@ import Linkedin from './Linkedin'
 import Lead from './Lead'
 import Chat from './Chat'
 import Sa from './Sa'
+import Progetti from './Progetti'
+import { leggiPersone } from './datiProgetti'
+import { useDati } from '../ui/uso'
 
-type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin'
+type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin' | 'progetti'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
-  // 22/12, Dre: «toglimi LinkedIn e la chat, rimane Da seguire, Promemoria, Vinti e persi». La Chat erano gia' i
-  // messaggi prima delle call: ora si chiama Promemoria. S.A. e LinkedIn escono dal menu ma restano agli indirizzi.
-  { voce: 'chat', nome: 'Promemoria', icona: 'whatsapp' },
+  // 22/12, Dre: «toglimi LinkedIn e la chat»; poi «promemoria nei filtri»: i promemoria stanno nel filtro di Da seguire.
+  // Chat, S.A. e LinkedIn escono dal menu ma restano ai loro indirizzi.
+  { voce: 'progetti', nome: 'Progetti', icona: 'cartella' },
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
 ]
+// 22/12, Dre: chi fa i progetti entra e vede solo Progetti (i clienti che Dre gli ha passato): chi sta in
+// desk_collaboratori, e chiunque non abbia la mail di Studio Galilei.
 
 const PULITO = /^\/desk(\/|$)/.test(window.location.pathname)
-const VOCI_PULITE = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post)$/
+const VOCI_PULITE = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post|progetti)$/
 // all'apertura, un vecchio #/d/chat diventa /desk/chat (gli altri cancelletti, come il ritorno da LinkedIn, restano)
 if (PULITO) {
   const m = VOCI_PULITE.exec(window.location.hash)
@@ -51,6 +56,7 @@ function leggi(): Voce {
   if (/^#\/d\/chiusi/.test(h)) return 'chiusi'
   if (/^#\/d\/chat/.test(h)) return 'chat'
   if (/^#\/d\/sa/.test(h)) return 'sa'
+  if (/^#\/d\/progetti/.test(h)) return 'progetti'
   return 'lead'
 }
 
@@ -84,9 +90,17 @@ export default function Desk() {
     vai(v)
   }
 
+  // chi riceve i clienti (desk_collaboratori): letto appena si e' dentro
+  const gente = useDati(() => (session ? leggiPersone() : Promise.resolve([])), [session?.user.id])
+
   if (!pronta) return <div className="min-h-dvh bg-fondo" />
   if (!session) return <Login />
   if (password) return <NuovaPassword onFatto={() => { setPassword(false); vai('lead') }} />
+
+  const mia = (session.user.email ?? '').toLowerCase()
+  const ricevo = !mia.endsWith('@studiogalilei.com') || !!gente.dati?.some((x) => x.email === mia)
+  const voci = ricevo ? VOCI.filter((v) => v.voce === 'progetti') : VOCI
+  const vista: Voce = ricevo ? 'progetti' : voce
 
   return (
     <div className="min-h-dvh bg-fondo text-inchiostro lg:flex">
@@ -96,10 +110,10 @@ export default function Desk() {
           <span className="leading-tight"><span className="block text-[11px] font-extrabold tracking-[.14em]">STUDIO GALILEI</span><span className="block text-[10px] tracking-[.12em] text-white/70">DESK</span></span>
         </div>
         <ul className="space-y-1">
-          {VOCI.map((v) => (
+          {voci.map((v) => (
             <li key={v.voce}>
-              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={voce === v.voce ? 'page' : undefined}
-                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[14px] font-semibold ${voce === v.voce ? 'bg-white text-navy' : 'text-white/85 hover:bg-white/10'}`}>
+              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={vista === v.voce ? 'page' : undefined}
+                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[14px] font-semibold ${vista === v.voce ? 'bg-white text-navy' : 'text-white/85 hover:bg-white/10'}`}>
                 <Icona nome={v.icona} className="h-[18px] w-[18px]" /> {v.nome}
               </a>
             </li>
@@ -110,16 +124,16 @@ export default function Desk() {
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} email={session.user.email ?? ''} />}
+        {vista === 'progetti' ? <Progetti io={session.user.email ?? ''} /> : voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} email={session.user.email ?? ''} />}
       </main>
 
       <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-40 border-t border-bordo bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <ul className="mx-auto flex max-w-md">
-          {VOCI.map((v) => (
+          {voci.map((v) => (
             <li key={v.voce} className="flex-1">
-              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={voce === v.voce ? 'page' : undefined}
-                 className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors duration-150 ${voce === v.voce ? 'text-blu-scuro' : 'text-spento'}`}>
-                <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150 ${voce === v.voce ? 'bg-noi-fondo' : ''}`}>
+              <a href={indirizzo(v.voce)} onClick={clic(v.voce)} aria-current={vista === v.voce ? 'page' : undefined}
+                 className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors duration-150 ${vista === v.voce ? 'text-blu-scuro' : 'text-spento'}`}>
+                <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150 ${vista === v.voce ? 'bg-noi-fondo' : ''}`}>
                   <Icona nome={v.icona} className="h-[22px] w-[22px]" />
                 </span>
                 {v.nome}

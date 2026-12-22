@@ -1,6 +1,6 @@
 // IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). La data delle call non la scrive piu' nessuno a mano nel Desk:
 // la leggiamo dal calendario di Dre (funzione desk-call, script scripts/apps-script/desk-call.gs)
-// 22/12, Dre: «non c'e' piu' Andrei, solo io e Okay; io faccio le call e i progetti». Una vista sola, la sua.
+// 22/12, Dre: «non c'e' piu' Andrei, solo io e chi fa i progetti; io faccio le call e i progetti». Una vista sola, la sua.
 // e la agganciamo al lead tramite la mail dell'invitato. Dallo stesso giro arrivano il codice PS e la cartella su Drive.
 // Il Desk non crea, non sposta e non cancella eventi: «Fissa call» apre Google Calendar gia' compilato, l'ultimo click
 // resta di Dre.

@@ -55,6 +55,8 @@ Deno.serve(async (req) => {
   const suo = createClient(URL, ANON, { global: { headers: { Authorization: autorizzazione } } });
   const { data: utente } = await suo.auth.getUser();
   if (!utente?.user) return risposta({ errore: "Non sei dentro" }, 401);
+  // 22/12/2026: nel Desk entrano anche persone esterne (solo i progetti condivisi): qui solo il team
+  if (!(utente.user.email ?? "").toLowerCase().endsWith("@studiogalilei.com")) return risposta({ errore: "Solo per il team" }, 403);
 
   const { prospect_id, testo, indicazione } = (await req.json().catch(() => ({}))) as
     { prospect_id?: string | null; testo?: string | null; indicazione?: string | null };

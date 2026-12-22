@@ -17,6 +17,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
     <title>Desk</title>
+    <!-- 22/12, Dre: «voglio il link con dominio normale, non github.io». Chi apre il vecchio indirizzo finisce sul
+         dominio (le voci #/d/x diventano /desk/x; il vecchio #/s/oggi va al Desk). Il ritorno dall'accesso resta. -->
+    <script>
+      (function () {
+        var l = window.location
+        if (l.hostname !== 'studiogalilei.github.io' || /access_token|error_code|type=recovery/.test(l.hash)) return
+        var m = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post|progetti)$/.exec(l.hash)
+        l.replace('https://www.studiogalilei.com/desk' + (m ? '/' + m[1] : ''))
+      })()
+    </script>
     <!-- l'anteprima del link su WhatsApp, Slack, mail: il logo intero e il
          nome giusto, non l'icona tagliata (Dre, 17/9) -->
     <meta name="description" content="Il posto di lavoro di Studio Galilei: clienti, progetti, task, e Clara che tiene tutto in ordine." />
