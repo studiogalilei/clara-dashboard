@@ -565,7 +565,20 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const inviati = useDati(leggiInviati)
   // l'ordine scelto trascinando: subito quello del dispositivo, poi quello condiviso (uguale su telefono e Mac)
   const [ordine, setOrdine] = useState<string[]>(ordineLocale)
-  useEffect(() => { void leggiOrdine().then(setOrdine) }, [])
+  // 22/12, Dre: «lo sposto e sull'altro devo ricaricare». Si rilegge ogni 4 secondi mentre il Desk e' aperto e
+  // subito quando ci si torna sopra; non mentre si sta trascinando, e solo se e' cambiato davvero
+  const trascino = useRef(false)
+  useEffect(() => {
+    const rileggi = () => {
+      if (document.visibilityState !== 'visible' || trascino.current) return
+      void leggiOrdine().then((ids) => { if (!trascino.current) setOrdine((v) => (v.join('|') === ids.join('|') ? v : ids)) })
+    }
+    rileggi()
+    const t = window.setInterval(rileggi, 4000)
+    window.addEventListener('focus', rileggi)
+    document.addEventListener('visibilitychange', rileggi)
+    return () => { window.clearInterval(t); window.removeEventListener('focus', rileggi); document.removeEventListener('visibilitychange', rileggi) }
+  }, [])
   const sensori = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
@@ -650,6 +663,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     g.righe = g.righe.map((l, n) => ({ l, n })).sort((a, b) => (posto.get(a.l.id) ?? Infinity) - (posto.get(b.l.id) ?? Infinity) || a.n - b.n).map((x) => x.l)
   }
   const sposta = (righe: LeadPiu[]) => (e: DragEndEvent) => {
+    trascino.current = false
     if (!e.over || e.active.id === e.over.id) return
     const ids = righe.map((l) => l.id)
     const nuovi = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)))
@@ -714,7 +728,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
                       <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
                       <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
                     </h2>
-                    <DndContext sensors={sensori} collisionDetection={closestCenter} onDragEnd={sposta(righe)}>
+                    <DndContext sensors={sensori} collisionDetection={closestCenter} onDragStart={() => { trascino.current = true }} onDragCancel={() => { trascino.current = false }} onDragEnd={sposta(righe)}>
                       <SortableContext items={righe.map((l) => l.id)} strategy={verticalListSortingStrategy}>
                         <ul className="space-y-2.5">{righe.map(cartaDi)}</ul>
                       </SortableContext>
