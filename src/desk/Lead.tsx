@@ -108,15 +108,17 @@ function Gesti({ l }: { l: LeadPiu }) {
   )
 }
 
-function Carta({ l, cal, apri, azione, nota, rif, stile, maniglia, preso }: {
+function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, preso }: {
   l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string
+  /** il promemoria da mandare adesso: un tasto viola sotto il nome */
+  promemoria?: { tasto: React.ReactNode }
   /** per spostarla nella lista: il posto, lo stile mentre si muove, la maniglia a sinistra */
   rif?: (el: HTMLLIElement | null) => void; stile?: CSSProperties; maniglia?: React.ReactNode; preso?: boolean
 }) {
   const q = quando(l)
   const senzaInvito = daFissare([l], cal).length > 0
   return (
-    <li ref={rif} style={stile} className={`carta flex items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
+    <li ref={rif} style={stile} className={`carta flex flex-wrap items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
       {maniglia}
       <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
            className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3.5 pr-4 ${maniglia ? 'pl-1' : 'pl-4'}`}>
@@ -136,6 +138,7 @@ function Carta({ l, cal, apri, azione, nota, rif, stile, maniglia, preso }: {
         </div>
         {azione ?? <Gesti l={l} />}
       </div>
+      {promemoria && <div className={`-mt-1 mb-3 basis-full pr-4 ${maniglia ? 'pl-10' : 'pl-4'}`}>{promemoria.tasto}</div>}
     </li>
   )
 }
@@ -637,19 +640,22 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const giraSpunta = (k: string) => setTolti(tolti.includes(k) ? tolti.filter((x) => x !== k) : [...tolti, k])
   const manda = (m: Messaggio) => { setFatti((f) => ({ ...f, [m.chiave]: true })); void segnaInviato(m.chiave).catch(() => undefined) }
   // sulla carta di chi ha un promemoria da mandare (con il filtro acceso) il tasto e' Manda, con il messaggio pronto
+  // 22/12, Dre: «il pulsante per i promemoria accanto agli altri, di un colore riconoscibile». Viola, su ogni lead che
+  // ne ha uno da mandare adesso (24 ore prima e un'ora prima della call), con il messaggio WhatsApp gia' pronto
   const cartaDi = (l: LeadPiu) => {
-    const m = !tolti.includes('promemoria') ? daMandare.get(l.id) : undefined
-    if (!m || !l.telefono) return <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />
-    return (
-      <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)}
-             nota={m.call ? `Promemoria da inviare: ${m.cosa.toLowerCase()}, call ${giorno(m.call, ora)}` : `Promemoria da inviare: ${m.cosa.toLowerCase()}`}
-             azione={
-               <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
-                  aria-label={`Manda il promemoria a ${l.nome} su WhatsApp`}
-                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-ok-segno px-3.5 text-[14.5px] font-semibold text-white hover:bg-ok-testo">
-                 <Icona nome="whatsapp" className="h-[18px] w-[18px]" /> Manda
-               </a>} />
-    )
+    const m = daMandare.get(l.id)
+    const quando = m?.call ? `${giorno(m.call, ora)} ${m.call.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''
+    const promemoria = m && l.telefono ? {
+      tasto: (
+        <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
+           aria-label={`Manda il promemoria a ${l.nome} su WhatsApp`}
+           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-opp-segno px-3 text-[14.5px] font-semibold text-white hover:bg-opp-testo">
+          <Icona nome="campana" className="h-[18px] w-[18px] shrink-0" />
+          <span className="truncate">Manda promemoria{m.tipo === 'unora' ? " dell'ultima ora" : ''} · call {quando}</span>
+        </a>
+      ),
+    } : undefined
+    return <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} promemoria={promemoria} />
   }
   const gruppi = [...scelti.reduce((m, l) => {
     const f = fascia(l, ora)
