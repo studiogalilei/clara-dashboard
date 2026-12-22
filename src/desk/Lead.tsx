@@ -15,6 +15,7 @@ import { leggiInviati, segnaInviato } from './datiChat'
 import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
 import { condividi, leggiCondivisi, leggiPersone } from './datiProgetti'
+import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -154,10 +155,6 @@ function CartaSpostabile(p: React.ComponentProps<typeof Carta>) {
              </button>} />
   )
 }
-
-// l'ordine scelto da Dre, su questo dispositivo: gli id dei lead, nell'ordine
-const ORDINE = 'desk-ordine-lead'
-const leggiOrdine = (): string[] => { try { return JSON.parse(localStorage.getItem(ORDINE) || '[]') as string[] } catch { return [] } }
 
 const SPUNTA = 'M20 6L9 17l-5-5'
 
@@ -566,7 +563,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const setTolti = useCallback((t: string[]) => { setToltiStato(t); try { localStorage.setItem(FILTRO_SALVATO, JSON.stringify(t)) } catch { /* niente */ } }, [])
   const [filtriAperti, setFiltriAperti] = useState(false)
   const inviati = useDati(leggiInviati)
-  const [ordine, setOrdine] = useState<string[]>(leggiOrdine)
+  // l'ordine scelto trascinando: subito quello del dispositivo, poi quello condiviso (uguale su telefono e Mac)
+  const [ordine, setOrdine] = useState<string[]>(ordineLocale)
+  useEffect(() => { void leggiOrdine().then(setOrdine) }, [])
   const sensori = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
@@ -657,7 +656,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     const resto = ordine.filter((id) => !nuovi.includes(id))
     const tutto = [...resto, ...nuovi]
     setOrdine(tutto)
-    try { localStorage.setItem(ORDINE, JSON.stringify(tutto)) } catch { /* senza memoria resta per questa visita */ }
+    void salvaOrdine(tutto).catch(() => undefined)
   }
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
   const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
