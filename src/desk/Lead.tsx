@@ -11,6 +11,7 @@ import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, test
 import { leggiInviati, segnaInviato } from './datiChat'
 import { TIPI_CALL, aggancia, daFissare, impostaCall, inCall, leggiCalendario, linkGranola, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { Codice } from './Squadra'
+import { condividi } from './datiProgetti'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -266,6 +267,33 @@ function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => voi
   )
 }
 
+/** 22/12, Dre: «un pulsante condividi: arriva alla parte di Okay, cosi' vede questi contatti e scrive le note». */
+function CondividiOkay({ l }: { l: LeadPiu }) {
+  const [stato, setStato] = useState<'pronto' | 'invio' | 'ok' | 'errore'>('pronto')
+  const [errore, setErrore] = useState('')
+  const vai = async () => {
+    if (stato === 'invio') return
+    setStato('invio')
+    try { await condividi(l); setStato('ok') } catch (e) { setErrore(e instanceof Error ? e.message : 'Non sono riuscito.'); setStato('errore') }
+  }
+  if (stato === 'ok') {
+    return (
+      <p role="status" className="mt-2 rounded-[10px] bg-ok-fondo px-3 py-2.5 text-[14.5px] font-semibold text-ok-testo">
+        Condiviso con Okay: lo trova in Progetti. <a href={/^\/desk(\/|$)/.test(window.location.pathname) ? '/desk/progetti' : '#/d/progetti'} className="underline underline-offset-2">Apri Progetti</a>
+      </p>
+    )
+  }
+  return (
+    <>
+      <button type="button" onClick={() => { void vai() }} disabled={stato === 'invio'}
+              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-velo text-[15px] font-semibold text-inchiostro hover:bg-bordo disabled:opacity-50">
+        <Icona nome="cartella" className="h-5 w-5" /> {stato === 'invio' ? 'Condivido…' : 'Condividi con Okay'}
+      </button>
+      {stato === 'errore' && <p role="alert" className="mt-2 rounded-[10px] bg-no-fondo px-3 py-2 text-[14px] font-semibold text-no-testo">{errore}</p>}
+    </>
+  )
+}
+
 function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
@@ -302,6 +330,7 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal }: { l: LeadPiu; salva: (c:
       )}
 
       {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
+      <CondividiOkay l={l} />
 
       {(l.codice || l.cartella || granola) && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
