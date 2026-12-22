@@ -2,7 +2,10 @@
 // gestibile li' da telefono in easy». Il foglio «Lead Touris» resta la fonte (lo usano anche Carlo e Giacomo):
 // qui si vede chi c'e' da sentire, in ordine di tempo, e si chiama o si scrive con un tocco. La scheda cambia
 // stato, data, chi lo segue e la nota, e il foglio si aggiorna e si riordina da solo.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
@@ -104,13 +107,18 @@ function Gesti({ l }: { l: LeadPiu }) {
   )
 }
 
-function Carta({ l, cal, apri, azione, nota }: { l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string }) {
+function Carta({ l, cal, apri, azione, nota, rif, stile, maniglia, preso }: {
+  l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string
+  /** per spostarla nella lista: il posto, lo stile mentre si muove, la maniglia a sinistra */
+  rif?: (el: HTMLLIElement | null) => void; stile?: CSSProperties; maniglia?: React.ReactNode; preso?: boolean
+}) {
   const q = quando(l)
   const senzaInvito = daFissare([l], cal).length > 0
   return (
-    <li>
+    <li ref={rif} style={stile} className={`carta flex items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
+      {maniglia}
       <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
-           className="carta flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:border-tenue">
+           className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3.5 pr-4 ${maniglia ? 'pl-1' : 'pl-4'}`}>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
             <p className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</p>
@@ -130,6 +138,26 @@ function Carta({ l, cal, apri, azione, nota }: { l: LeadPiu; cal: boolean; apri:
     </li>
   )
 }
+
+/** 22/12, Dre: «spostare in alto e in basso i lead, come su Trello». Solo l'ordine nel suo gruppo: data e stato non
+ *  cambiano. Si trascina dalla maniglia a sinistra (il resto della carta scorre e apre come prima). */
+function CartaSpostabile(p: React.ComponentProps<typeof Carta>) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: p.l.id })
+  return (
+    <Carta {...p} rif={setNodeRef} preso={isDragging}
+           stile={{ transform: CSS.Transform.toString(transform), transition }}
+           maniglia={
+             <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
+                     aria-label={`Sposta ${p.l.nome || 'il lead'} in alto o in basso`}
+                     className="ml-1 flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-inchiostro hover:bg-velo active:cursor-grabbing">
+               <Icona nome="maniglia" className="h-5 w-5" />
+             </button>} />
+  )
+}
+
+// l'ordine scelto da Dre, su questo dispositivo: gli id dei lead, nell'ordine
+const ORDINE = 'desk-ordine-lead'
+const leggiOrdine = (): string[] => { try { return JSON.parse(localStorage.getItem(ORDINE) || '[]') as string[] } catch { return [] } }
 
 const SPUNTA = 'M20 6L9 17l-5-5'
 
@@ -538,6 +566,8 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const setTolti = useCallback((t: string[]) => { setToltiStato(t); try { localStorage.setItem(FILTRO_SALVATO, JSON.stringify(t)) } catch { /* niente */ } }, [])
   const [filtriAperti, setFiltriAperti] = useState(false)
   const inviati = useDati(leggiInviati)
+  const [ordine, setOrdine] = useState<string[]>(leggiOrdine)
+  const sensori = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
   const ricarica = useCallback(() => { void rifai() }, [rifai])
@@ -597,9 +627,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   // sulla carta di chi ha un promemoria da mandare (con il filtro acceso) il tasto e' Manda, con il messaggio pronto
   const cartaDi = (l: LeadPiu) => {
     const m = !tolti.includes('promemoria') ? daMandare.get(l.id) : undefined
-    if (!m || !l.telefono) return <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />
+    if (!m || !l.telefono) return <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />
     return (
-      <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)}
+      <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)}
              nota={m.call ? `Promemoria da inviare: ${m.cosa.toLowerCase()}, call ${giorno(m.call, ora)}` : `Promemoria da inviare: ${m.cosa.toLowerCase()}`}
              azione={
                <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
@@ -615,6 +645,20 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     x.righe.push(l)
     return m.set(f.chiave, x)
   }, new Map<string, { f: Fascia; righe: LeadPiu[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
+  // dentro ogni gruppo prima quelli che Dre ha messo in ordine (nel suo ordine), poi gli altri come venivano
+  const posto = new Map(ordine.map((id, n) => [id, n]))
+  for (const g of gruppi) {
+    g.righe = g.righe.map((l, n) => ({ l, n })).sort((a, b) => (posto.get(a.l.id) ?? Infinity) - (posto.get(b.l.id) ?? Infinity) || a.n - b.n).map((x) => x.l)
+  }
+  const sposta = (righe: LeadPiu[]) => (e: DragEndEvent) => {
+    if (!e.over || e.active.id === e.over.id) return
+    const ids = righe.map((l) => l.id)
+    const nuovi = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)))
+    const resto = ordine.filter((id) => !nuovi.includes(id))
+    const tutto = [...resto, ...nuovi]
+    setOrdine(tutto)
+    try { localStorage.setItem(ORDINE, JSON.stringify(tutto)) } catch { /* senza memoria resta per questa visita */ }
+  }
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
   const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -671,7 +715,11 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
                       <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
                       <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
                     </h2>
-                    <ul className="space-y-2.5">{righe.map(cartaDi)}</ul>
+                    <DndContext sensors={sensori} collisionDetection={closestCenter} onDragEnd={sposta(righe)}>
+                      <SortableContext items={righe.map((l) => l.id)} strategy={verticalListSortingStrategy}>
+                        <ul className="space-y-2.5">{righe.map(cartaDi)}</ul>
+                      </SortableContext>
+                    </DndContext>
                   </section>
                 ))}
 
