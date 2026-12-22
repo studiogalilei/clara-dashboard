@@ -10,6 +10,38 @@
 export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null; email?: string }
 export interface Avviso { chiave: string; chi: string; titolo: string; testo: string; chat?: string; url?: string }
 
+// 22/12, Dre: «diversi colori, in base all'urgenza, cosi' col tempo collego il colore al tipo di cosa da fare».
+// Il colore di una notifica lo decide il telefono: il nostro e' il pallino davanti al titolo. Un colore, una cosa da fare.
+export const COLORE = {
+  adesso: "🔴", // chiama adesso
+  traPoco: "🟠", // tra 10 minuti
+  messaggio: "🟣", // manda un messaggio (lo stesso viola del tasto nel Desk)
+  offerte: "🟡", // le offerte scadono
+  nuovo: "🟢", // e' entrato un lead
+  comeAndata: "🔵", // aggiorna il lead, con calma
+};
+
+// 22/12: la data del foglio e' di Dre (quando si e' segnato di risentire il lead), l'ora della call sta in calendario.
+// Prima, per chi era in uno stato di call, il promemoria si leggeva come ora della call: «Manda il link» invece di
+// «Chiama». Le call arrivano dalla tabella desk_calendario, che la funzione desk-call riscrive a ogni lettura.
+// Stessa regola di aggancia() in src/desk/datiCall.ts. Senza call in calendario vale il foglio, come prima.
+export interface CallCal { inizio: string; fine: string; ospiti: string[] }
+export const PROMEMORIA = "Promemoria";
+const giornoRoma = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+export function separa(lead: LeadFoglio[], call: CallCal[], adesso: Date): LeadFoglio[] {
+  const prossime = call.filter((c) => giornoRoma(new Date(c.fine)) >= giornoRoma(adesso))
+    .sort((a, b) => new Date(a.inizio).getTime() - new Date(b.inizio).getTime());
+  return lead.flatMap((l) => {
+    const email = (l.email || "").trim().toLowerCase();
+    const c = CALL.has(l.stato) && email ? prossime.find((x) => x.ospiti.includes(email)) : undefined;
+    if (!c) return [l];
+    const laCall = { ...l, data: c.inizio };
+    const t = l.data ? new Date(l.data).getTime() : NaN;
+    const vicino = (iso?: string | null) => !!iso && Math.abs(new Date(iso).getTime() - t) < 60_000;
+    return isNaN(t) || vicino(c.inizio) || vicino(l.arrivato) ? [laCall] : [laCall, { ...l, stato: PROMEMORIA }];
+  });
+}
+
 // 9/12: gli stati del funnel Touris
 const CALL = new Set(["Call conoscitiva", "Call offerta"]);
 // la call conoscitiva dura 45 minuti, quella dell'offerta un'ora
@@ -68,6 +100,7 @@ function quando(t: Date, adesso: Date): string {
   return giorni === 0 ? "oggi" : giorni === 1 ? "domani" : t.toLocaleDateString("it-IT", { weekday: "long", timeZone: "Europe/Rome" });
 }
 
+const VIOLA = "Tocca il tasto viola nel Desk.";
 const minuscola = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 function azione(stato: string, nome: string): string {
@@ -93,7 +126,7 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
         const chiP = (l.nome || "").trim();
         // l'azienda si dice solo se aggiunge qualcosa al nome («Marco rossi», azienda «Marco»: niente)
         const azienda = dove && !chiP.toLowerCase().includes(dove.toLowerCase()) ? `${dove}. ` : "";
-        out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `Nuovo lead: ${chiP || nome}`, testo: `${azienda}Da chiamare.` });
+        out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `${COLORE.nuovo} Nuovo lead: ${chiP || nome}`, testo: `${azienda}Da chiamare.` });
       }
       continue;
     }
@@ -101,7 +134,7 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
     if (l.stato === "Offerte da preparare") {
       // la scadenza delle 48 ore: un avviso solo, all'ora
       const passato = adesso.getTime() - t.getTime();
-      if (passato >= 0 && passato < FINESTRA) out.push({ chiave: `${base}|offerte`, chi, titolo: `Offerte per ${nome}: scadono adesso`, testo: "Le due offerte vanno chiuse. Poi fissa la call offerta." });
+      if (passato >= 0 && passato < FINESTRA) out.push({ chiave: `${base}|offerte`, chi, titolo: `${COLORE.offerte} Offerte per ${nome}: scadono adesso`, testo: "Le due offerte vanno chiuse. Poi fissa la call offerta." });
       continue;
     }
     // i messaggi della Chat: il primo da 24 ore prima fino all'ora prima, poi quello dell'ultima ora fino alla call
@@ -110,24 +143,24 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
       const unOra = t.getTime() - ORA_MS;
       if (adesso.getTime() >= unOra) {
         out.push({
-          chiave: `${base}|chat-unora`, chat: `${l.id}|unora|${t.toISOString()}`, chi, url: "/desk#/d/chat",
-          titolo: `Manda il link a ${nome}`, testo: `Call alle ${ora(t)}. Il messaggio è pronto nella Chat.`,
+          chiave: `${base}|chat-unora`, chat: `${l.id}|unora|${t.toISOString()}`, chi, url: "/desk#/d/lead",
+          titolo: `${COLORE.messaggio} Manda il link a ${nome}`, testo: `Call alle ${ora(t)}. ${VIOLA}`,
         });
       } else if (adesso.getTime() >= quandoPromemoria(t).getTime()) {
         const tipo = video ? "video" : "promemoria";
         out.push({
-          chiave: `${base}|chat-${tipo}`, chat: `${l.id}|${tipo}|${t.toISOString()}`, chi, url: "/desk#/d/chat",
-          titolo: video ? `Manda il video a ${nome}` : `Manda il promemoria a ${nome}`,
-          testo: `Call ${quando(t, adesso)} alle ${ora(t)}. Il messaggio è pronto nella Chat.`,
+          chiave: `${base}|chat-${tipo}`, chat: `${l.id}|${tipo}|${t.toISOString()}`, chi, url: "/desk#/d/lead",
+          titolo: `${COLORE.messaggio} Manda il ${tipo} a ${nome}`,
+          testo: `Call ${quando(t, adesso)} alle ${ora(t)}. ${VIOLA}`,
         });
       }
     }
     if (!CALL.has(l.stato)) {
-      candidati.push({ quando: t.getTime() - 10 * MINUTO, tipo: "prima", titolo: `Tra 10 minuti: ${minuscola(azione(l.stato, nome))}`, testo: `Alle ${ora(t)}${dove ? `, ${dove}` : ""}.` });
-      candidati.push({ quando: t.getTime(), tipo: "ora", titolo: azione(l.stato, nome), testo: `Adesso${dove ? `, ${dove}` : ""}.` });
+      candidati.push({ quando: t.getTime() - 10 * MINUTO, tipo: "prima", titolo: `${COLORE.traPoco} Tra 10 minuti: ${minuscola(azione(l.stato, nome))}`, testo: `Alle ${ora(t)}${dove ? `, ${dove}` : ""}.` });
+      candidati.push({ quando: t.getTime(), tipo: "ora", titolo: `${COLORE.adesso} ${azione(l.stato, nome)}`, testo: `Adesso${dove ? `, ${dove}` : ""}.` });
     }
     const fine = t.getTime() + (DURATA[l.stato] ?? 0) * MINUTO;
-    candidati.push({ quando: fine + 30 * MINUTO, tipo: "dopo", titolo: `Com'è andata con ${nome}?`, testo: "Aggiorna il lead nel Desk." });
+    candidati.push({ quando: fine + 30 * MINUTO, tipo: "dopo", titolo: `${COLORE.comeAndata} Com'è andata con ${nome}?`, testo: "Aggiorna il lead nel Desk." });
     // solo l'ultimo gia' scattato: se e' gia' l'ora, il «tra 10 minuti» non serve piu'
     const dovuto = candidati.filter((c) => c.quando <= adesso.getTime()).pop();
     if (dovuto && adesso.getTime() - dovuto.quando < FINESTRA) out.push({ chiave: `${base}|${dovuto.tipo}`, chi, titolo: dovuto.titolo, testo: dovuto.testo });

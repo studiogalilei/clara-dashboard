@@ -7,7 +7,7 @@
 // segreti: TOURIS_SHEET_URL (gia' c'e'); le chiavi VAPID stanno nella tabella desk_segreti (solo il servizio la legge)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
-import { avvisiDovuti, type LeadFoglio } from "./avvisi.ts";
+import { avvisiDovuti, type CallCal, type LeadFoglio, separa } from "./avvisi.ts";
 
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
 const CORS = {
@@ -60,7 +60,11 @@ Deno.serve(async (req) => {
   const d = await r.json();
   if (!d.ok) return rispondi({ ok: false, perche: "il foglio non risponde" }, 502);
 
-  const tuttiDovuti = avvisiDovuti(d.lead as LeadFoglio[], new Date());
+  // l'ora vera delle call (se la lettura fallisce si va avanti col foglio)
+  const { data: cal, error: senzaCal } = await db.from("desk_calendario").select("call").eq("id", 1).maybeSingle();
+  if (senzaCal) console.error("desk_calendario", senzaCal.message);
+  const adesso = new Date();
+  const tuttiDovuti = avvisiDovuti(separa(d.lead as LeadFoglio[], (cal?.call ?? []) as CallCal[], adesso), adesso);
   // un messaggio della Chat gia' segnato come mandato non ha bisogno della notifica
   const chat = tuttiDovuti.map((a) => a.chat).filter(Boolean) as string[];
   const { data: giaMandati } = chat.length ? await db.from("desk_chat").select("chiave").in("chiave", chat) : { data: [] };

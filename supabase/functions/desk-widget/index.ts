@@ -4,7 +4,7 @@
 // Stessa regola del Desk: Oggi = tutto quello che ha la data entro stasera, anche se e' rimasto indietro.
 // IN CLOUD: deploy con verify_jwt false (la chiave e' il parametro t).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { chiamalo, type LeadFoglio } from "./avvisi.ts";
+import { type CallCal, chiamalo, type LeadFoglio, separa } from "./avvisi.ts";
 
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
 const CHIUSI = new Set(["Vinto", "Perso"]);
@@ -38,7 +38,8 @@ Deno.serve(async (req) => {
 
   const adesso = new Date();
   const oggi = giorno(adesso);
-  const miei = (d.lead as LeadFoglio[])
+  const { data: cal } = await db.from("desk_calendario").select("call").eq("id", 1).maybeSingle();
+  const miei = separa(d.lead as LeadFoglio[], (cal?.call ?? []) as CallCal[], adesso)
     .filter((l) => l.data && !CHIUSI.has(l.stato) && ((l.chi || "").trim() || "Dre") === chiave.chi)
     .map((l) => ({ l, quando: new Date(l.data as string) }))
     .filter((x) => !isNaN(x.quando.getTime()))

@@ -13,6 +13,17 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Content-Type": "application/json",
 };
+// 22/12: gli orari delle call restano in desk_calendario, cosi' le notifiche (desk-avvisi) e il widget sanno quando e'
+// la call anche a Desk chiuso. Solo orari e mail degli invitati. Se non si salva, il Desk funziona lo stesso.
+type Letta = { inizio: string; fine: string; ospiti?: { email: string }[] };
+async function ricorda(call: Letta[]) {
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { error } = await db.from("desk_calendario").upsert({
+    id: 1, letto_il: new Date().toISOString(),
+    call: call.map((c) => ({ inizio: c.inizio, fine: c.fine, ospiti: (c.ospiti ?? []).map((o) => o.email.toLowerCase()) })),
+  });
+  if (error) console.error("desk_calendario", error.message);
+}
 const rispondi = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS });
 
 Deno.serve(async (req) => {
@@ -43,6 +54,7 @@ Deno.serve(async (req) => {
     try {
       const r = await chiedi({ azione: "leggi" });
       const d = await r.json();
+      if (d.ok && Array.isArray(d.call)) await ricorda(d.call).catch((e) => console.error("desk_calendario", String(e)));
       return rispondi(d, d.ok ? 200 : 502);
     } catch (e) {
       if (tentativo === 1) return rispondi({ ok: false, perche: "Il calendario non risponde: " + String(e) }, 502);

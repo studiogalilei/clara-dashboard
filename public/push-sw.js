@@ -3,18 +3,13 @@
 self.addEventListener('push', (event) => {
   let d = {}
   try { d = event.data ? event.data.json() : {} } catch { d = { titolo: event.data ? event.data.text() : 'Desk' } }
-  // 22/12, Dre: «le notifiche dei promemoria di quel colore, cosi' so che devo inviarli». Il colore di una notifica lo
-  // decide il telefono: si riconoscono dal pallino viola, lo stesso del tasto nel Desk. Si aprono sulla lista dei lead
-  // (la Chat non e' piu' nel menu), dove il tasto viola e' gia' pronto.
-  const promemoria = /\/d\/chat/.test(d.url || '') || /^Manda il (video|promemoria|link)/.test(d.titolo || '')
-  const titolo = promemoria ? '\u{1F7E3} ' + (d.titolo || 'Promemoria da inviare') : (d.titolo || 'Desk')
-  const testo = promemoria ? (d.testo || '').replace(/ Il messaggio è pronto nella Chat\./, ' Tocca il tasto viola nel Desk.') : (d.testo || '')
-  event.waitUntil(self.registration.showNotification(titolo, {
-    body: testo,
+  // il colore (il pallino davanti al titolo) lo decide il server, in un posto solo: COLORE in desk-avvisi/avvisi.ts
+  event.waitUntil(self.registration.showNotification(d.titolo || 'Desk', {
+    body: d.testo || '',
     tag: d.tag || undefined,
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    data: { url: promemoria ? '/desk' : (d.url || '/desk#/d/lead') },
+    data: { url: d.url || '/desk#/d/lead' },
   }))
 })
 
