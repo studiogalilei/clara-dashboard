@@ -2,26 +2,29 @@
 -- condividi: arriva alla sua parte, cosi' vede questi contatti e puo' scrivere delle note, incollare gli appunti,
 -- l'accordo e delle spunte». Niente chat. Poi: «crea un accesso anche per chi fa la finanza agevolata», esterno:
 -- «si', solo i clienti che li condivido».
--- Nomi «desk_progetti*»: «progetti» esiste gia' (Workspace) e non si tocca.
--- Chi riceve i clienti sta in desk_persone (nomi e mail nel database, mai nel repository pubblico).
--- Un esterno (desk_persone.esterno) vede SOLO i progetti condivisi con lui: ogni altra tabella e ogni file gli
+-- Nomi «desk_progetti*» e «desk_collaboratori»: «progetti» (Workspace) e «desk_persone» (notifiche) esistono gia'
+-- e non si toccano.
+-- Chi riceve i clienti sta in desk_collaboratori (nomi e mail nel database, mai nel repository pubblico).
+-- Un esterno (desk_collaboratori.esterno) vede SOLO i progetti condivisi con lui: ogni altra tabella e ogni file gli
 -- vengono chiusi con una regola restrittiva, qualunque cosa dicano le regole gia' scritte.
 
 -- 1) chi riceve i clienti
-create table if not exists public.desk_persone (
+-- (un primo tentativo puo' aver lasciato questa regola sulla tabella delle notifiche: via)
+drop policy if exists desk_persone_legge on public.desk_persone;
+create table if not exists public.desk_collaboratori (
   email text primary key check (email = lower(email)),
   nome text not null,
   esterno boolean not null default false,
   creato_il timestamptz not null default now()
 );
-alter table public.desk_persone enable row level security;
-drop policy if exists desk_persone_legge on public.desk_persone;
-create policy desk_persone_legge on public.desk_persone for select to authenticated
+alter table public.desk_collaboratori enable row level security;
+drop policy if exists desk_collaboratori_legge on public.desk_collaboratori;
+create policy desk_collaboratori_legge on public.desk_collaboratori for select to authenticated
   using (lower(auth.jwt() ->> 'email') like '%@studiogalilei.com' or email = lower(auth.jwt() ->> 'email'));
 
 create or replace function public.sono_esterno() returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.desk_persone where esterno and email = lower(auth.jwt() ->> 'email'))
+  select exists (select 1 from public.desk_collaboratori where esterno and email = lower(auth.jwt() ->> 'email'))
 $$;
 create or replace function public.sono_team() returns boolean
   language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) like '%@studiogalilei.com' $$;
@@ -110,7 +113,7 @@ declare t record;
 begin
   for t in select tablename from pg_tables
            where schemaname = 'public' and rowsecurity
-             and tablename not in ('desk_progetti', 'desk_progetti_voci', 'desk_persone') loop
+             and tablename not in ('desk_progetti', 'desk_progetti_voci', 'desk_collaboratori') loop
     execute format('drop policy if exists esterni_fuori on public.%I', t.tablename);
     execute format('create policy esterni_fuori on public.%I as restrictive for all to authenticated using (not public.sono_esterno()) with check (not public.sono_esterno())', t.tablename);
   end loop;

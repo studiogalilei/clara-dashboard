@@ -36,7 +36,7 @@ const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
   { voce: 'chiusi', nome: 'Vinti e persi', icona: 'archivio' },
 ]
 // 22/12, Dre: chi fa i progetti entra e vede solo Progetti (i clienti che Dre gli ha passato): chi sta in
-// desk_persone, e chiunque non abbia la mail di Studio Galilei.
+// desk_collaboratori, e chiunque non abbia la mail di Studio Galilei.
 
 const PULITO = /^\/desk(\/|$)/.test(window.location.pathname)
 const VOCI_PULITE = /^#\/d\/(lead|chat|sa|chiusi|linkedin|post|progetti)$/
@@ -90,7 +90,7 @@ export default function Desk() {
     vai(v)
   }
 
-  // chi riceve i clienti (desk_persone): letto appena si e' dentro
+  // chi riceve i clienti (desk_collaboratori): letto appena si e' dentro
   const gente = useDati(() => (session ? leggiPersone() : Promise.resolve([])), [session?.user.id])
 
   if (!pronta) return <div className="min-h-dvh bg-fondo" />

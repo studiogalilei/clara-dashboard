@@ -1,5 +1,5 @@
 // I PROGETTI CONDIVISI (22/12/2026, schema_v137). Dre vende, altri fanno il progetto: dalla scheda del lead Dre
-// condivide il cliente con una persona (desk_persone) e lei lo trova nei Progetti, con stato, accordo, note (chi e
+// condivide il cliente con una persona (desk_collaboratori) e lei lo trova nei Progetti, con stato, accordo, note (chi e
 // quando) e cose da fare con la spunta. I file restano nella cartella PS su Drive. Nomi e mail delle persone stanno
 // nel database, mai qui: il repository e' pubblico.
 import { demo, supabase } from '../lib/supabase'
@@ -51,7 +51,7 @@ function demoCambia(id: string, f: (p: Progetto) => void) {
 /** Le persone a cui si possono passare i clienti (al team tutte; a ognuna, se stessa). */
 export async function leggiPersone(): Promise<Persona[]> {
   if (demo) return DEMO_PERSONE
-  const { data, error } = await supabase.from('desk_persone').select('email,nome,esterno').order('nome')
+  const { data, error } = await supabase.from('desk_collaboratori').select('email,nome,esterno').order('nome')
   if (error) throw new Error('Non riesco a leggere le persone.')
   return (data ?? []) as Persona[]
 }

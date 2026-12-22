@@ -268,7 +268,7 @@ function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => voi
 }
 
 /** 22/12, Dre: «un pulsante condividi: arriva alla sua parte, cosi' vede questi contatti e scrive le note». Le persone
- *  a cui passarlo stanno nel database (desk_persone). */
+ *  a cui passarlo stanno nel database (desk_collaboratori). */
 function Condividi({ l }: { l: LeadPiu }) {
   const gente = useDati(leggiPersone)
   const fatti = useDati(leggiCondivisi)
