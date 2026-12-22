@@ -9,8 +9,8 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, messaggi, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { aggancia, callDiAndrei, callSenzaLead, daChiamareOggi, daFissare, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, vistaIniziale, type LeadPiu, type Vista } from './datiCall'
-import { Codice, Riga, VistaAndrei, VistaDre } from './Squadra'
+import { aggancia, callDellaSettimana, daChiamareOggi, daFissare, firmeInSospeso, inCall, leggiCalendario, linkFissaCall, linkGranola, trova, type LeadPiu } from './datiCall'
+import { Codice, Riga, VistaDre } from './Squadra'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -244,7 +244,7 @@ function Scheda({ l, salva, chiudi, cal }: { l: LeadPiu; salva: (c: Campi) => vo
             <a href={linkFissaCall(l)} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-blu-scuro px-4 text-[14.5px] font-semibold text-white hover:bg-navy">
               <Icona nome="oggi" className="h-[18px] w-[18px]" />Fissa call
             </a>
-            <p className="mt-2 text-[13.5px] text-inchiostro">Si apre Google Calendar già compilato, con il lead e Andrei invitati. Controlli e salvi tu.</p>
+            <p className="mt-2 text-[13.5px] text-inchiostro">Si apre Google Calendar già compilato, con il lead invitato e il Meet. Controlli e salvi tu.</p>
           </div>
         </Sezione>
       )}
@@ -421,7 +421,7 @@ function LinkCalendario({ avvisa }: { avvisa: (t: string) => void }) {
 
 const CAMPO_CERCA = 'min-h-11 w-full rounded-xl border border-bordo bg-white pl-10 pr-3 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
 
-export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: string }) {
+export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
   const calendario = useDati(leggiCalendario)
@@ -429,7 +429,6 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
   const { mostra, vista: avviso } = useAvviso()
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
-  const [vista, setVista] = useState<Vista>(() => vistaIniziale(email))
   const [cerca, setCerca] = useState('')
   const [fatti, setFatti] = useState<Record<string, boolean>>({})
   const [, ridisegna] = useState(0)
@@ -444,7 +443,6 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
   // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
   const tutti: LeadPiu[] = aggancia(dati ?? prima ?? [], cal, ora)
   const lead = tutti.find((l) => l.id === aperto) ?? null
-  const cambiaVista = (v: Vista) => { setVista(v); try { localStorage.setItem('desk-vista', v) } catch { /* niente */ } }
 
   // si cambia subito sullo schermo, il foglio arriva dopo con la lista vera
   const salva = useCallback((id: string, c: Campi) => {
@@ -477,9 +475,12 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
     .filter((m) => !fatti[m.chiave] && !inviati.dati?.has(m.chiave))
     // una call senza invito non si ricorda al lead: prima si fissa
     .filter((m) => !calPronto || !!(m.lead as LeadPiu).call)
-  // nella vista di Dre, sotto le tre liste, tutti gli altri aperti per giorno: nessun lead si perde
-  const gia = new Set([...daChiamareOggi(aperti, ora), ...daFissare(aperti, calPronto)].map((l) => l.id))
-  const altri = vista === 'dre' ? aperti.filter((l) => !gia.has(l.id)) : aperti
+  const settimana = callDellaSettimana(cal, ora)
+  // sotto le liste, tutti gli altri aperti per giorno: nessun lead si perde (e nessuno compare due volte)
+  const inCallVista = new Set([...settimana.oggi, ...settimana.settimana].map((c) => c.id))
+  const gia = new Set([...daChiamareOggi(aperti, ora), ...daFissare(aperti, calPronto), ...firmeInSospeso(aperti),
+    ...aperti.filter((l) => l.stato === 'Offerte da preparare' || (l.call && inCall(l) && inCallVista.has(l.call.id)))].map((l) => l.id))
+  const altri = aperti.filter((l) => !gia.has(l.id))
   const gruppi = [...altri.reduce((m, l) => {
     const f = fascia(l)
     const x = m.get(f.chiave) ?? { f, righe: [] as LeadT[] }
@@ -487,12 +488,10 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
     return m.set(f.chiave, x)
   }, new Map<string, { f: Fascia; righe: LeadT[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
-  const andrei = callDiAndrei(cal, ora)
-  const orfane = callSenzaLead(tutti, cal, ora)
 
   const statoCal = calendario.errore
     ? <p className="mb-4 rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2 text-[14px] text-inchiostro">{calendario.errore} Le date delle call che vedi vengono dal foglio.</p>
-    : cal ? <p className="mb-4 text-[13.5px] text-inchiostro">Call lette da Google Calendar (Dre e Andrei) alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>
+    : cal ? <p className="mb-4 text-[13.5px] text-inchiostro">Call lette dal tuo Google Calendar alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>
       : calendario.caricando ? <p className="mb-4 text-[13.5px] text-inchiostro">Leggo il calendario…</p> : null
 
   return (
@@ -507,12 +506,6 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
 
       {!chiusi && (
         <>
-          <div role="group" aria-label="Vista" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-velo p-1">
-            {([['dre', 'Dre · fissa'], ['andrei', 'Andrei · chiude']] as const).map(([v, nome]) => (
-              <button key={v} type="button" aria-pressed={vista === v} onClick={() => cambiaVista(v)}
-                      className={`min-h-10 rounded-[10px] text-[14.5px] font-semibold transition-colors duration-150 ${vista === v ? 'bg-white text-navy shadow-[var(--shadow-carta)]' : 'text-inchiostro hover:bg-bordo'}`}>{nome}</button>
-            ))}
-          </div>
           <label className="relative mb-3 block">
             <span className="sr-only">Cerca per codice o nome</span>
             <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
@@ -522,9 +515,9 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
         </>
       )}
 
-      {!chiusi && !trovati && vista === 'dre' && <Notifiche avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && !trovati && vista === 'dre' && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
-      {!chiusi && !trovati && vista === 'dre' && <Presentazione avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && !trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && !trovati && <LinkCalendario avvisa={(testo) => mostra({ testo })} />}
+      {!chiusi && !trovati && <Presentazione avvisa={(testo) => mostra({ testo })} />}
 
       {errore && !tutti.length ? <Errore testo={errore} riprova={ricarica} />
         : caricando && !tutti.length ? <Carico righe={4} />
@@ -538,16 +531,9 @@ export default function Lead({ chiusi, email = '' }: { chiusi: boolean; email?: 
                           ...(l.telefono ? [{ nome: `Chiama ${l.nome}`, icona: 'telefono' as const, href: `tel:${l.telefono.replace(/\s/g, '')}`, verde: !l.call?.link }] : []),
                           ...(l.cartella ? [{ nome: 'Cartella su Drive', icona: 'cartella' as const, href: l.cartella }] : [])]} />
                 ))}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : vista === 'andrei'
-                ? <VistaAndrei aperti={aperti} oggi={andrei.oggi} settimana={andrei.settimana} cal={calPronto} apri={setAperto} />
-                : (
+              : (
                   <>
-                    <VistaDre aperti={aperti} cal={calPronto} promemoria={promemoria} apri={setAperto} manda={manda} />
-                    {orfane.length > 0 && (
-                      <p className="mb-6 rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2 text-[14px] text-inchiostro">
-                        In calendario ci sono call con persone che non sono nel foglio: {orfane.map((c) => c.ospiti.map((o) => o.email).join(', ')).join('; ')}.
-                      </p>
-                    )}
+                    <VistaDre aperti={aperti} cal={calPronto} oggi={settimana.oggi} settimana={settimana.settimana} promemoria={promemoria} apri={setAperto} manda={manda} />
                     {gruppi.length > 0 && <h2 className="mb-3 font-titolo text-[17px] font-bold text-navy">Tutti gli altri, per giorno</h2>}
                     {gruppi.map(({ f, righe }) => (
                       <section key={f.chiave} className="mb-6">

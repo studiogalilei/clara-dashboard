@@ -1,5 +1,6 @@
 // IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). La data delle call non la scrive piu' nessuno a mano nel Desk:
-// la leggiamo dal calendario di Dre e da quello di Andrei (funzione desk-call, script scripts/apps-script/desk-call.gs)
+// la leggiamo dal calendario di Dre (funzione desk-call, script scripts/apps-script/desk-call.gs)
+// 22/12, Dre: «non c'e' piu' Andrei, solo io e Okay; io faccio le call e i progetti». Una vista sola, la sua.
 // e la agganciamo al lead tramite la mail dell'invitato. Dallo stesso giro arrivano il codice PS e la cartella su Drive.
 // Il Desk non crea, non sposta e non cancella eventi: «Fissa call» apre Google Calendar gia' compilato, l'ultimo click
 // resta di Dre.
@@ -7,7 +8,6 @@ import { demo, supabase } from '../lib/supabase'
 import type { Lead } from './datiLead'
 import { giorno, propostaCall } from './regoleChat'
 
-export const ANDREI = 'andrei@studiogalilei.com'
 export const DRE = 'dramane@studiogalilei.com'
 
 export interface Ospite { email: string; risposta: string }
@@ -21,7 +21,7 @@ export interface Call {
   /** l'evento in Google Calendar */
   apri: string
   ospiti: Ospite[]
-  /** in quali calendari c'e' (dramane@, andrei@) */
+  /** in quali calendari c'e' */
   calendari: string[]
   squadra: string[]
 }
@@ -65,7 +65,6 @@ export const inCall = (l: Lead) => (STATI_CALL as readonly string[]).includes(l.
 export const chiaveLead = (l: Pick<Lead, 'email' | 'telefono'>) =>
   (l.email || '').trim().toLowerCase() || ((l.telefono || '').replace(/\D/g, '') ? `tel:${(l.telefono || '').replace(/\D/g, '')}` : '')
 const inizioGiorno = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate())
-const conAndrei = (c: Call) => c.calendari.includes(ANDREI) || c.squadra.includes(ANDREI)
 
 /**
  * Aggancia a ogni lead la sua prossima call (da oggi in poi) e il codice PS. Per chi e' in uno stato di call la data
@@ -87,26 +86,15 @@ export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): 
   })
 }
 
-/** Le call di Andrei con un esterno che non e' nel foglio (es. prenotate da Cal.com con un'altra mail). */
-export function callSenzaLead(lista: Lead[], cal: DatiCal | null, ora = new Date()): Call[] {
-  if (!cal) return []
-  const note = new Set(lista.map((l) => (l.email || '').trim().toLowerCase()).filter(Boolean))
-  const oggi = inizioGiorno(ora).getTime()
-  // solo le call sul calendario di Andrei: dal 21/12 le call di vendita stanno li' (nel calendario di Dre ci sono anche
-  // call di altro, come quelle di marketing di Carlo)
-  return cal.call.filter((c) => conAndrei(c) && new Date(c.fine).getTime() >= oggi && !c.ospiti.some((o) => note.has(o.email)))
-}
-
-/** Le call di Andrei di oggi e dei prossimi 7 giorni. */
-export function callDiAndrei(cal: DatiCal | null, ora = new Date()): { oggi: Call[]; settimana: Call[] } {
+/** Le call in calendario (con almeno un esterno) di oggi e dei prossimi 7 giorni. */
+export function callDellaSettimana(cal: DatiCal | null, ora = new Date()): { oggi: Call[]; settimana: Call[] } {
   if (!cal) return { oggi: [], settimana: [] }
   const g0 = inizioGiorno(ora).getTime()
   const g1 = g0 + 86_400_000
   const g7 = g0 + 8 * 86_400_000
-  const sue = cal.call.filter(conAndrei)
   return {
-    oggi: sue.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g0 && t < g1 }),
-    settimana: sue.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g1 && t < g7 }),
+    oggi: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g0 && t < g1 }),
+    settimana: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g1 && t < g7 }),
   }
 }
 
@@ -118,8 +106,7 @@ export function prossimoPasso(l: LeadPiu, calPronto: boolean, ora = new Date()):
   if (l.stato === 'Perso') return { testo: 'Chiuso', manca: false }
   if (l.call) {
     const d = new Date(l.call.inizio)
-    const chi = conAndrei(l.call) ? ' con Andrei' : ''
-    const testo = `Call ${giorno(d, ora)} ${hhmm(d)}${chi}`
+    const testo = `Call ${giorno(d, ora)} ${hhmm(d)}`
     // chi e' da richiamare prima della call (per esempio per spostarla): il passo e' la chiamata, la call si vede accanto
     if (!inCall(l) && l.data && new Date(l.data) < d) {
       const prima = new Date(l.data)
@@ -146,9 +133,7 @@ export function trova(l: LeadPiu, q: string): boolean {
   return [l.codice, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
 }
 
-// ---------- le liste delle due viste (Squadra.tsx) ----------
-
-export type Vista = 'dre' | 'andrei'
+// ---------- le liste della vista (Squadra.tsx) ----------
 
 const fineOggi = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
 
@@ -166,11 +151,6 @@ export function firmeInSospeso(lista: LeadPiu[]): LeadPiu[] {
   return lista.filter((l) => l.stato === 'Follow-up' && !l.perso)
 }
 
-export const vistaIniziale = (email: string): Vista => {
-  try { const v = localStorage.getItem('desk-vista'); if (v === 'dre' || v === 'andrei') return v } catch { /* niente */ }
-  return email.toLowerCase() === ANDREI ? 'andrei' : 'dre'
-}
-
 // ---------- «Fissa call»: Google Calendar gia' compilato ----------
 
 const perGoogle = (d: Date) => {
@@ -186,10 +166,10 @@ export function invito(l: LeadPiu): { titolo: string; testo: string } {
   const testo = offerta
     ? 'Come d\'accordo, in questa call le presentiamo le due proposte su misura per voi. Se l\'orario non le va bene, risponda pure a questo invito.'
     : 'Come anticipato, fissiamo la call per capire come lavorate oggi e dove il gestionale vi può far risparmiare tempo. Dura un\'ora ed è offerta da Studio Galilei. Se l\'orario non le va bene, risponda pure a questo invito.'
-  return { titolo, testo: `${testo}\n\nDramane Yigo e Andrei Albu, Studio Galilei` }
+  return { titolo, testo: `${testo}\n\nDramane Yigo, Studio Galilei` }
 }
 
-/** Il link che apre Google Calendar (account di Dre) con titolo, invitati (lead e Andrei), Meet e l'orario proposto. */
+/** Il link che apre Google Calendar (account di Dre) con titolo, il lead invitato, Meet e l'orario proposto. */
 export function linkFissaCall(l: LeadPiu, ora = new Date()): string {
   const { titolo, testo } = invito(l)
   const inizio = l.data && new Date(l.data) > ora ? new Date(l.data) : propostaCall(ora)
@@ -199,7 +179,7 @@ export function linkFissaCall(l: LeadPiu, ora = new Date()): string {
     details: testo,
     dates: `${perGoogle(inizio)}/${perGoogle(fine)}`,
     ctz: 'Europe/Rome',
-    add: [l.email, ANDREI].filter(Boolean).join(','),
+    add: l.email || '',
     vcon: 'meet',
     authuser: DRE,
   })
@@ -216,16 +196,16 @@ export function linkGranola(l: Lead): string {
 function demoCalendario(): Promise<DatiCal> {
   const tra = (ms: number) => new Date(Date.now() + ms).toISOString()
   const alle = (g: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + g); d.setHours(h, 0, 0, 0); return d.toISOString() }
-  const ev = (id: string, email: string, inizio: string, andrei: boolean, titolo: string): Call => ({
+  const ev = (id: string, email: string, inizio: string, titolo: string): Call => ({
     id, inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo, link: 'https://meet.google.com/abc-defg-hij',
-    apri: 'https://calendar.google.com/', ospiti: [{ email, risposta: 'accepted' }], calendari: andrei ? [DRE, ANDREI] : [DRE], squadra: andrei ? [DRE, ANDREI] : [DRE],
+    apri: 'https://calendar.google.com/', ospiti: [{ email, risposta: 'accepted' }], calendari: [DRE], squadra: [DRE],
   })
   return new Promise((r) => setTimeout(() => r({
     aggiornato: new Date().toISOString(),
     call: [
-      ev('e1', 'c@esempio.it', tra(90 * 60_000), true, 'Paolo Esempio e Studio Galilei, prima ora di analisi'),
-      ev('e2', 'h@esempio.it', alle(2, 15), true, 'Elena Esempio e Studio Galilei, prima ora di analisi'),
-      ev('e3', 'z@esempio.it', alle(3, 11), true, 'Esempio senza lead nel foglio, prima ora di analisi'),
+      ev('e1', 'c@esempio.it', tra(90 * 60_000), 'Paolo Esempio e Studio Galilei, prima ora di analisi'),
+      ev('e2', 'h@esempio.it', alle(2, 15), 'Elena Esempio e Studio Galilei, prima ora di analisi'),
+      ev('e3', 'z@esempio.it', alle(3, 11), 'Esempio senza lead nel foglio, prima ora di analisi'),
     ],
     prospect: ['a@esempio.it', 'b@esempio.it', 'c@esempio.it', 'h@esempio.it', 'd@esempio.it', 'e@esempio.it', 'tel:393330000001', 'g@esempio.it']
       .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio della demo: tour operator con 4 autisti e 3 minivan.', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),

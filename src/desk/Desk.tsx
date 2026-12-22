@@ -9,7 +9,7 @@
 // 10/12, Dre: la voce S.A., il Sales Assistant: scrive e allega, la routine di Claude fa e risponde (Sa.tsx).
 // 16/12, Dre: la password dimenticata. Dal link della mail (o da #/d/password) si apre NuovaPassword.
 // 10/12, Dre: una voce Chat, con i messaggi WhatsApp da mandare ai lead gia' pronti (Chat.tsx).
-// 21/12, Dre: la vendita si divide, Dre fissa e Andrei chiude. In Da seguire due viste (Squadra.tsx); ad Andrei si apre la sua.
+// 21/12-22/12, Dre: in Da seguire le call lette dal suo calendario, codici PS e «Fissa call» (Squadra.tsx, datiCall.ts).
 // 21/12, Dre: «collegalo al dominio e fallo navigare clean». Su www.studiogalilei.com gli indirizzi sono puliti:
 // /desk/lead, /desk/chat, /desk/sa, /desk/chiusi, /desk/linkedin (next.config.ts del sito li serve). I vecchi
 // #/d/... (notifiche, widget, segnalibri) portano li'. Sulla copia di github.io resta il cancelletto.

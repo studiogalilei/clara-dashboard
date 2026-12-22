@@ -1,8 +1,8 @@
 // IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Uno script Google a se', che gira come Dre:
-// - legge le call dal calendario di Dre e da quello di Andrei (Dre ne e' proprietario) e le restituisce con gli invitati,
+// - legge le call dal calendario di Dre (CALENDARI: si possono aggiungere altri calendari) con gli invitati,
 //   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Il Desk non crea, non sposta, non cancella.
 // - da' a ogni lead del foglio (tranne i clienti storici) un codice PS01, PS02... e la sua cartella dentro
-//   «Prospect Touris (Dre e Andrei)». Il codice vive nel nome della cartella: e' l'unico posto dove sta.
+//   la cartella madre dei prospect. Il codice vive nel nome della cartella: e' l'unico posto dove sta.
 //
 // I numeri veri (foglio, cartella, calendari) non stanno qui: questo file e' pubblico. Si mettono nelle
 // Proprieta' dello script (Impostazioni del progetto > Proprieta' script): FOGLIO_ID, CARTELLA_ID, CALENDARI

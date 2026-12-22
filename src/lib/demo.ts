@@ -111,8 +111,7 @@ export const demoClient = {
     },
   },
   auth: {
-    // ?demo&andrei: si entra come Andrei (la vista di chi chiude)
-    getSession: async () => ({ data: { session: { user: { id: 'demo', email: typeof window !== 'undefined' && window.location.search.includes('andrei') ? 'andrei@studiogalilei.com' : 'demo@studiogalilei', user_metadata: { full_name: 'Dre' } } } } }),
+    getSession: async () => ({ data: { session: { user: { id: 'demo', email: 'demo@studiogalilei', user_metadata: { full_name: 'Dre' } } } } }),
     getUser: async () => ({ data: { user: { id: 'demo', email: 'demo@studiogalilei', user_metadata: { full_name: 'Dre' } } }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     signOut: async () => ({}),

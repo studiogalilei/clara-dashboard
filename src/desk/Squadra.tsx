@@ -1,8 +1,8 @@
-// DRE FISSA, ANDREI CHIUDE (21/12/2026). Dal 21/12 la vendita Touris e' divisa: Dre chiama i lead, li qualifica e fissa
-// l'ora di analisi sul calendario di Andrei; Andrei fa l'analisi, la call di proposta e chiude. Due viste dello stesso
+// LA VISTA DI DRE (21/12/2026; 22/12, Dre: «non c'e' piu' Andrei, solo io e Okay; io faccio le call e i progetti»).
+// Una vista sola: le call di oggi, chi chiamare, cosa fissare, i promemoria, la settimana, offerte e firme. Stesso
 // Desk, sugli stessi dati: la data delle call la decide Google Calendar (datiCall.ts).
 // Ogni riga: codice PS, nome, il prossimo passo sempre in vista, al massimo tre azioni.
-import { Icona, Vuoto, type NomeIcona } from '../ui/pezzi'
+import { Icona, type NomeIcona } from '../ui/pezzi'
 import { apriWhatsapp, giorno, type Messaggio } from './regoleChat'
 import { whatsapp } from './datiLead'
 import { daChiamareOggi, daFissare, firmeInSospeso, linkFissaCall, linkGranola, prossimoPasso, type Call, type LeadPiu } from './datiCall'
@@ -72,43 +72,9 @@ const entra = (c?: Call): Azione[] => (c?.link ? [{ nome: 'Entra nella call', ic
 const cartella = (l?: LeadPiu): Azione[] => (l?.cartella ? [{ nome: `Cartella ${l.codice ?? ''} su Drive`, icona: 'cartella', href: l.cartella }] : [])
 const granola = (l?: LeadPiu): Azione[] => { const g = l ? linkGranola(l) : ''; return g ? [{ nome: 'Note di Granola', icona: 'file', href: g }] : [] }
 
-// ---------- vista di Dre ----------
+// ---------- la vista ----------
 
-
-
-export function VistaDre({ aperti, cal, promemoria, apri, manda }: {
-  aperti: LeadPiu[]; cal: boolean; promemoria: Messaggio[]; apri: (id: string) => void; manda: (m: Messaggio) => void
-}) {
-  const ora = new Date()
-  const chiamare = daChiamareOggi(aperti, ora)
-  const fissare = daFissare(aperti, cal)
-  return (
-    <>
-      <Blocco titolo="Da chiamare oggi" quanti={chiamare.length} vuoto="Nessuno da chiamare oggi.">
-        {chiamare.map((l) => <Riga key={l.id} l={l} cal={cal} apri={() => apri(l.id)} azioni={[...chiama(l), ...scrivi(l), ...(l.call ? [] : fissa(l))]} />)}
-      </Blocco>
-      {cal && (
-        <Blocco titolo="Da fissare" quanti={fissare.length} vuoto="Ogni call ha il suo invito in calendario.">
-          {fissare.map((l) => <Riga key={l.id} l={l} cal={cal} apri={() => apri(l.id)} azioni={[...fissa(l), ...chiama(l), ...scrivi(l)]} />)}
-        </Blocco>
-      )}
-      <Blocco titolo="Promemoria WhatsApp da mandare" quanti={promemoria.length} vuoto="Nessun promemoria da mandare adesso.">
-        {promemoria.map((m) => {
-          const l = m.lead as LeadPiu
-          const call = m.call ? ` · call ${giorno(m.call, ora)} ${hhmm(m.call)}` : ''
-          return (
-            <Riga key={m.chiave} l={l} cal={cal} apri={() => apri(l.id)} sopra={`${m.cosa}${call}`}
-                  azioni={l.telefono ? [{ nome: `Manda il promemoria a ${l.nome} su WhatsApp`, icona: 'whatsapp', href: apriWhatsapp(l.telefono, m.testo), verde: true, dopo: () => manda(m) }] : []} />
-          )
-        })}
-      </Blocco>
-    </>
-  )
-}
-
-// ---------- vista di Andrei ----------
-
-/** Una call del calendario di Andrei: con il lead se e' nel foglio, altrimenti con l'invitato. */
+/** Una call del calendario: con il lead se e' nel foglio, altrimenti con l'invitato. */
 function RigaCall({ c, l, cal, apri, ora }: { c: Call; l?: LeadPiu; cal: boolean; apri: (id: string) => void; ora: Date }) {
   const d = new Date(c.inizio)
   const quando = `${giorno(d, ora).replace(/^./, (x) => x.toUpperCase())} ${hhmm(d)}`
@@ -127,23 +93,46 @@ function RigaCall({ c, l, cal, apri, ora }: { c: Call; l?: LeadPiu; cal: boolean
   )
 }
 
-
-export function VistaAndrei({ aperti, oggi, settimana, cal, apri }: {
-  aperti: LeadPiu[]; oggi: Call[]; settimana: Call[]; cal: boolean; apri: (id: string) => void
+/** Le liste di Dre, nell'ordine in cui servono. */
+export function VistaDre({ aperti, cal, oggi, settimana, promemoria, apri, manda }: {
+  aperti: LeadPiu[]; cal: boolean; oggi: Call[]; settimana: Call[]; promemoria: Messaggio[]; apri: (id: string) => void; manda: (m: Messaggio) => void
 }) {
   const ora = new Date()
   const perEmail = (c: Call) => aperti.find((l) => l.email && c.ospiti.some((o) => o.email === l.email.trim().toLowerCase()))
+  const chiamare = daChiamareOggi(aperti, ora)
+  const fissare = daFissare(aperti, cal)
   const offerte = aperti.filter((l) => l.stato === 'Offerte da preparare')
   const firme = firmeInSospeso(aperti)
-  if (!cal) return <Vuoto>Il calendario non è ancora collegato al Desk: qui compariranno le tue call, lette da Google Calendar.</Vuoto>
   return (
     <>
-      <Blocco titolo="Le tue call di oggi" quanti={oggi.length} vuoto="Nessuna call oggi.">
-        {oggi.map((c) => <RigaCall key={c.id} c={c} l={perEmail(c)} cal={cal} apri={apri} ora={ora} />)}
+      {cal && (
+        <Blocco titolo="Le tue call di oggi" quanti={oggi.length} vuoto="Nessuna call oggi.">
+          {oggi.map((c) => <RigaCall key={c.id} c={c} l={perEmail(c)} cal={cal} apri={apri} ora={ora} />)}
+        </Blocco>
+      )}
+      <Blocco titolo="Da chiamare oggi" quanti={chiamare.length} vuoto="Nessuno da chiamare oggi.">
+        {chiamare.map((l) => <Riga key={l.id} l={l} cal={cal} apri={() => apri(l.id)} azioni={[...chiama(l), ...scrivi(l), ...(l.call ? [] : fissa(l))]} />)}
       </Blocco>
-      <Blocco titolo="Questa settimana" quanti={settimana.length} vuoto="Nessuna call nei prossimi sette giorni.">
-        {settimana.map((c) => <RigaCall key={c.id} c={c} l={perEmail(c)} cal={cal} apri={apri} ora={ora} />)}
+      {cal && (
+        <Blocco titolo="Da fissare" quanti={fissare.length} vuoto="Ogni call ha il suo invito in calendario.">
+          {fissare.map((l) => <Riga key={l.id} l={l} cal={cal} apri={() => apri(l.id)} azioni={[...fissa(l), ...chiama(l), ...scrivi(l)]} />)}
+        </Blocco>
+      )}
+      <Blocco titolo="Promemoria WhatsApp da mandare" quanti={promemoria.length} vuoto="Nessun promemoria da mandare adesso.">
+        {promemoria.map((m) => {
+          const l = m.lead as LeadPiu
+          const call = m.call ? ` · call ${giorno(m.call, ora)} ${hhmm(m.call)}` : ''
+          return (
+            <Riga key={m.chiave} l={l} cal={cal} apri={() => apri(l.id)} sopra={`${m.cosa}${call}`}
+                  azioni={l.telefono ? [{ nome: `Manda il promemoria a ${l.nome} su WhatsApp`, icona: 'whatsapp', href: apriWhatsapp(l.telefono, m.testo), verde: true, dopo: () => manda(m) }] : []} />
+          )
+        })}
       </Blocco>
+      {cal && (
+        <Blocco titolo="Call della settimana" quanti={settimana.length} vuoto="Nessuna call nei prossimi sette giorni.">
+          {settimana.map((c) => <RigaCall key={c.id} c={c} l={perEmail(c)} cal={cal} apri={apri} ora={ora} />)}
+        </Blocco>
+      )}
       <Blocco titolo="Offerte da preparare" quanti={offerte.length} vuoto="Nessuna offerta da preparare.">
         {offerte.map((l) => <Riga key={l.id} l={l} cal={cal} apri={() => apri(l.id)} azioni={[...cartella(l), ...granola(l), ...entra(l.call)]} />)}
       </Blocco>
@@ -153,4 +142,3 @@ export function VistaAndrei({ aperti, oggi, settimana, cal, apri }: {
     </>
   )
 }
-

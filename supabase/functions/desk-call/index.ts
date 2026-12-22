@@ -1,4 +1,4 @@
-// IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Il Desk chiede qui le call dei calendari di Dre e di Andrei e i
+// IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Il Desk chiede qui le call del calendario di Dre e i
 // codici PS dei prospect con la loro cartella. Si controlla che sia una persona di Studio Galilei con il suo account,
 // poi si chiede allo script Google (scripts/apps-script/desk-call.gs), che gira come Dre. La chiave resta qui.
 // Solo lettura: il Desk non crea, non sposta e non cancella eventi.

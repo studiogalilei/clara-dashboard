@@ -1,6 +1,6 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
-import { aggancia, callDiAndrei, callSenzaLead, linkFissaCall, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
+import { aggancia, callDellaSettimana, linkFissaCall, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
 import type { Lead } from './datiLead'
 
 const ORA = new Date(2026, 11, 21, 17, 0)
@@ -8,13 +8,13 @@ const lead = (id: string, stato: Lead['stato'], data: string, extra: Partial<Lea
   id, arrivato: '', nome: 'Nome ' + id, azienda: 'Azienda ' + id, sito: '', email: id, telefono: '+39 333 000 0000', stato, data,
   chi: 'Dre', note: '', perso: '', da_dove: '', calendario: false, partenze: '', problema: '', ...extra,
 })
-const call = (id: string, email: string, inizio: Date, andrei = true): Call => ({
+const call = (id: string, email: string, inizio: Date): Call => ({
   id, inizio: inizio.toISOString(), fine: new Date(inizio.getTime() + 3_600_000).toISOString(), titolo: 't', link: 'https://meet.google.com/x',
-  apri: '', ospiti: [{ email, risposta: 'accepted' }], calendari: andrei ? ['dramane@studiogalilei.com', 'andrei@studiogalilei.com'] : ['dramane@studiogalilei.com'],
+  apri: '', ospiti: [{ email, risposta: 'accepted' }], calendari: ['dramane@studiogalilei.com'],
   squadra: [],
 })
 
-// come il 21/12: un lead con la call nel foglio lunedi' ma in calendario martedi'; uno «Da chiamare» per spostare la
+// come il 21/12 (22/12: non c'e' piu' Andrei, conta il calendario di Dre): un lead con la call nel foglio lunedi' ma in calendario martedi'; uno «Da chiamare» per spostare la
 // call (il foglio dice oggi, il calendario mercoledi'); uno in call offerta senza invito
 const lista = [
   lead('primo@esempio.it', 'Call conoscitiva', new Date(2026, 11, 21, 15).toISOString()),
@@ -44,7 +44,7 @@ describe('il calendario comanda', () => {
   it('chi e\' da richiamare tiene la data del foglio, e la call si vede accanto', () => {
     expect(a[1].data).toBe(lista[1].data)
     expect(a[1].call?.id).toBe('2')
-    expect(prossimoPasso(a[1], true, ORA).testo).toBe('Chiamare oggi 13:05 · call mercoledì 23/12 15:00 con Andrei')
+    expect(prossimoPasso(a[1], true, ORA).testo).toBe('Chiamare oggi 13:05 · call mercoledì 23/12 15:00')
   })
 
   it('in call senza invito: va fissata, e lo si dice solo se il calendario e\' stato letto', () => {
@@ -60,20 +60,16 @@ describe('il calendario comanda', () => {
     expect(trova(a[0], 'primo')).toBe(true)
   })
 
-  it('le call di Andrei: oggi e la settimana; quelle passate no', () => {
-    const c = callDiAndrei(cal, ORA)
+  it('le call di oggi e della settimana; quelle passate no', () => {
+    const c = callDellaSettimana(cal, ORA)
     expect(c.oggi.map((x) => x.id)).toEqual(['3'])
     expect(c.settimana.map((x) => x.id)).toEqual(['1', '2'])
   })
 
-  it('la call con una persona che non e\' nel foglio si segnala', () => {
-    expect(callSenzaLead(lista, cal, ORA).map((x) => x.id)).toEqual(['3'])
-  })
-
-  it('«Fissa call» invita il lead e Andrei, con Meet, e non mette note interne', () => {
+  it('«Fissa call» invita il lead, con Meet, e non mette note interne', () => {
     const u = new URL(linkFissaCall({ ...a[2], scheda: 'nota interna' }, ORA))
     expect(u.hostname).toBe('calendar.google.com')
-    expect(u.searchParams.get('add')).toBe('terzo@esempio.it,andrei@studiogalilei.com')
+    expect(u.searchParams.get('add')).toBe('terzo@esempio.it')
     expect(u.searchParams.get('vcon')).toBe('meet')
     expect(u.searchParams.get('details')).not.toContain('nota interna')
     expect(u.searchParams.get('text')).toContain('le proposte')
