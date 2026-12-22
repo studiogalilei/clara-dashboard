@@ -107,6 +107,15 @@ function nomeCartella_(azienda, nome) {
 }
 const norm_ = function (t) { return String(t || '').toLowerCase().replace(/\b(srl|srls|snc|sas|spa)\b\.?/g, '').replace(/[^a-z0-9à-ÿ]+/g, ' ').trim() }
 
+// 22/12, Dre: Okay fa i progetti e si tiene stato e appunti nella cartella del cliente. Ogni cartella nuova
+// nasce con il documento «Stato e appunti» (tre righe in alto, poi appunti liberi).
+function statoEAppunti_(cartella) {
+  const doc = DocumentApp.create('Stato e appunti')
+  doc.getBody().setText('STATO E APPUNTI\n\nStato: \nProssimo passo: \nCosa serve da Dre: \n\nAppunti\n')
+  doc.saveAndClose()
+  DriveApp.getFileById(doc.getId()).moveTo(cartella)
+}
+
 function prospect_() {
   const foglio = SpreadsheetApp.openById(prop_('FOGLIO_ID')).getSheetByName('Lead')
   const righe = foglio.getDataRange().getValues()
@@ -152,6 +161,7 @@ function prospect_() {
         const nome = 'PS' + (ultimo < 10 ? '0' : '') + ultimo + ' ' + nomeCartella_(l.azienda, l.nome)
         const f = madre.createFolder(nome)
         f.setDescription(l.chiave)
+        statoEAppunti_(f)
         c = { n: ultimo, resto: norm_(l.azienda || l.nome), desc: l.chiave, f: f }
         cartelle.push(c)
       }
