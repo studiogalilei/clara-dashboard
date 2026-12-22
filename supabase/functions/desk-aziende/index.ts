@@ -85,6 +85,7 @@ Rispondi SOLO con un JSON, senza testo attorno:
  "perche": "come hai capito che e' la stessa, in una frase",
  "ragione_sociale": "", "piva": "", "citta": "", "forma": "srl | spa | snc | sas | ditta individuale | altro | ''",
  "dal": "anno di fondazione o ''", "dipendenti": "numero o ''",
+ "sito_ufficiale": "il dominio del sito dell'azienda (es. esempio.it), solo se l'hai trovato e sei sicuro che e' il loro, o ''",
  "cosa_fanno": "una o due frasi in italiano semplice su cosa fanno davvero (clienti, tipo di tour, zone)",
  "bilanci": [{"anno": ANNO, "fatturato": EURO_INTERI, "utile": EURO_INTERI_O_NEGATIVO}],
  "fonte": "url esatto della scheda da cui hai preso i numeri"}

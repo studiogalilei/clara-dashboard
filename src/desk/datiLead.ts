@@ -110,11 +110,11 @@ export function perInput(iso: string): string {
 
 const alle = (giorni: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); d.setHours(h, m, 0, 0); return d.toISOString() }
 const finto = (id: string, nome: string, azienda: string, stato: Stato, data: string, extra: Partial<Lead> = {}): Lead => ({
-  id, arrivato: alle(-1, 9), nome, azienda, sito: '', email: id, telefono: '+39 333 000 0000', stato, data, chi: '', note: '',
+  id, arrivato: alle(-1, 9), nome, azienda, sito: '', email: id, telefono: `+39 333 ${String(1000000 + [...id].reduce((t, c) => t * 7 + c.charCodeAt(0), 0) % 9000000)}`, stato, data, chi: '', note: '',
   perso: '', da_dove: 'Lookalike, esempio', calendario: false, partenze: '20-50', problema: 'Esempio della demo: preventivi a mano su Excel.', ...extra,
 })
 let DEMO: Lead[] = [
-  finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours()), { arrivato: alle(0, -3 + new Date().getHours()) }),
+  finto('a@esempio.it', 'Mario Esempio', 'Esempio Viaggi', 'Da chiamare', alle(0, -3 + new Date().getHours()), { arrivato: alle(0, -3 + new Date().getHours()), telefono: '+39 333 111 2222' }),
   finto('b@esempio.it', 'Laura Esempio con un nome molto lungo', 'Tour Operator Esempio Srl con ragione sociale lunga', 'Non risponde', alle(-2, 10), { note: 'Richiamare dopo le 17.' }),
   finto('c@esempio.it', 'Paolo Esempio', 'Esempio Bus', 'Call conoscitiva', new Date(Date.now() + 90 * 60_000).toISOString(), { calendario: true, chi: 'Dre', link: 'https://meet.google.com/abc-defg-hij' }),
   finto('h@esempio.it', 'Elena Esempio', 'Esempio Escursioni', 'Call conoscitiva', alle(3, 10), { chi: 'Dre', link: 'https://meet.google.com/klm-nopq-rst' }),
@@ -123,6 +123,8 @@ let DEMO: Lead[] = [
   finto('tel:393330000001', 'Giorgio Esempio', '', 'Da chiamare', '', { email: '', da_dove: 'WhatsApp' }),
   finto('f@esempio.it', 'Sara Esempio', 'Esempio Tour', 'Vinto', alle(-5, 10)),
   finto('g@esempio.it', 'Marta Esempio', 'Esempio Viaggi 2', 'Perso', alle(-6, 10), { perso: 'Prezzo' }),
+  // un doppione: lo stesso Mario, arrivato di nuovo dal modulo con un'altra mail (22/12, il tasto «È un doppione»)
+  finto('mario.esempio@gmail.com', 'Esempio', 'Mario', 'Da chiamare', alle(1, 16), { telefono: '+39 333 111 2222', arrivato: alle(-3, 23) }),
 ]
 
 async function demoChiedi(c: Record<string, unknown>): Promise<Lead[]> {
