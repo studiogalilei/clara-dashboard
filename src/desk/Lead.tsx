@@ -730,7 +730,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const chiaviSenza = senzaLead.map((x) => x.call.id).join('|')
   useEffect(() => {
     if (!dati || !senzaLead.length) return
-    const PROVATE = 'desk-call-aggiunte'
+    const PROVATE = 'desk-call-aggiunte-2' // -2: la prima versione segnava come provate anche le call fallite
     let provate: string[] = []
     try { provate = JSON.parse(localStorage.getItem(PROVATE) || '[]') } catch { /* niente */ }
     const da = senzaLead.filter((x) => !provate.includes(x.call.id))
