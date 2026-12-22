@@ -205,7 +205,7 @@ function demoCalendario(): Promise<DatiCal> {
     call: [
       ev('e1', 'c@esempio.it', tra(90 * 60_000), 'Paolo Esempio e Studio Galilei, prima ora di analisi'),
       ev('e2', 'h@esempio.it', alle(2, 15), 'Elena Esempio e Studio Galilei, prima ora di analisi'),
-      ev('e3', 'z@esempio.it', alle(3, 11), 'Esempio senza lead nel foglio, prima ora di analisi'),
+      ev('e3', 'z@esempio.it', alle(3, 11), 'Zeno Esempio e Studio Galilei, prima ora di analisi'),
     ],
     prospect: ['a@esempio.it', 'b@esempio.it', 'c@esempio.it', 'h@esempio.it', 'd@esempio.it', 'e@esempio.it', 'tel:393330000001', 'g@esempio.it']
       .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio Viaggi S.r.l., Paese di Esempio, dal 2012, 6 dipendenti. P.IVA 00000000000.\nTour di gruppo in pullman e gite scolastiche (esempio della demo).\n2024: fatturato 1,2 milioni, utile 40 mila.\nFonte: aziende.it', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
@@ -255,4 +255,40 @@ export async function impostaCall(l: LeadPiu, tipo: TipoCall, inizio: Date): Pro
   }
   if (!data?.ok) throw new Error(data?.perche || 'Non sono riuscito a impostare la call.')
   return { link: data.link ?? '', apri: data.apri ?? '', inizio: data.inizio ?? inizio.toISOString() }
+}
+
+// ---------- le call senza lead (22/12) ----------
+// Dre: «c'e' una call adesso, ma il lead sul Desk non lo vedo». Una call prenotata fuori dal modulo (Cal.com, a mano,
+// da un collega) non crea la riga nel foglio, e il Desk mostrava solo i lead del foglio: la call spariva. Qui si
+// trovano le call di oggi e dei prossimi 7 giorni con un ospite esterno che nel foglio non c'e'; il Desk le aggiunge.
+export interface CallSenzaLead { call: Call; email: string; nome: string; stato: 'Call conoscitiva' | 'Call offerta' }
+
+const DI_LAVORO = /studio\s*galilei/i
+const E_UNA_CALL = /call|ora di analisi|allineamento|demo|offerta/i
+
+/** Il nome dell'ospite dal titolo dell'invito («Mario Rossi e Studio Galilei, call…», «Studio Galilei - Mario Rossi - …»). */
+export function nomeDaTitolo(titolo: string, email: string): string {
+  const t = titolo.trim()
+  const a = t.match(/^(.+?)\s+e\s+Studio Galilei\b/i)?.[1] ?? t.match(/^Studio Galilei\s*[-–:]\s*(.+?)\s*[-–:,]/i)?.[1]
+  if (a && !DI_LAVORO.test(a)) return a.trim()
+  return email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
+}
+
+export function callSenzaLead(cal: DatiCal | null, lista: Pick<Lead, 'email'>[], ora = new Date()): CallSenzaLead[] {
+  if (!cal) return []
+  const note = new Set(lista.map((l) => (l.email || '').trim().toLowerCase()).filter(Boolean))
+  const da = inizioGiorno(ora).getTime()
+  const a = da + 8 * 86_400_000
+  const out: CallSenzaLead[] = []
+  for (const c of cal.call) {
+    const t = new Date(c.inizio).getTime()
+    if (t < da || t >= a || new Date(c.fine).getTime() < ora.getTime()) continue
+    if (!DI_LAVORO.test(c.titolo) || !E_UNA_CALL.test(c.titolo)) continue
+    const esterni = c.ospiti.map((o) => o.email.trim().toLowerCase()).filter((e) => e && !e.endsWith('@studiogalilei.com'))
+    if (!esterni.length || esterni.some((e) => note.has(e))) continue
+    const email = esterni[0]
+    if (out.some((x) => x.email === email)) continue
+    out.push({ call: c, email, nome: nomeDaTitolo(c.titolo, email), stato: /offerta/i.test(c.titolo) ? 'Call offerta' : 'Call conoscitiva' })
+  }
+  return out
 }
