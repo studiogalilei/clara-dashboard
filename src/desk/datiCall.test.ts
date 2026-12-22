@@ -100,11 +100,12 @@ describe('le call senza lead', () => {
     call('1', 'nel.foglio@esempio.it', '2026-12-22T15:00:00+01:00', 'Studio Galilei - Luca Esempio - prima ora di allineamento'),
     call('2', 'nuovo@esempio.it', '2026-12-22T16:00:00+01:00', "Salvo Esempio' e Studio Galilei, call conoscitiva"),
     call('3', 'fornitore@esempio.it', '2026-12-22T18:00:00+01:00', 'Pranzo con il fornitore'),
-    call('4', 'ieri@esempio.it', '2026-12-22T09:00:00+01:00', 'Ieri Esempio e Studio Galilei, call conoscitiva'),
+    call('4', 'stamattina@esempio.it', '2026-12-22T09:00:00+01:00', 'Mattina Esempio e Studio Galilei, call conoscitiva'),
+    call('5', 'ieri@esempio.it', '2026-12-21T09:00:00+01:00', 'Ieri Esempio e Studio Galilei, call conoscitiva'),
   ] }
-  it('trova solo le call di lavoro, non finite, con un esterno che nel foglio non c\'e\'', () => {
+  it('trova le call di lavoro di oggi (anche finite) e dei prossimi giorni, con un esterno che nel foglio non c\'e\'', () => {
     const r = callSenzaLead(cal, [{ email: 'Nel.Foglio@esempio.it' }], ora)
-    expect(r.map((x) => [x.email, x.nome, x.stato])).toEqual([['nuovo@esempio.it', "Salvo Esempio'", 'Call conoscitiva']])
+    expect(r.map((x) => [x.email, x.nome, x.stato])).toEqual([['nuovo@esempio.it', "Salvo Esempio'", 'Call conoscitiva'], ['stamattina@esempio.it', 'Mattina Esempio', 'Call conoscitiva']])
   })
   it('il nome dal titolo, se no dalla mail', () => {
     expect(nomeDaTitolo('Studio Galilei - Luca Esempio - prima ora di allineamento', 'x@y.it')).toBe('Luca Esempio')

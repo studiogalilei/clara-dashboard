@@ -741,11 +741,16 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
         try {
           const fresco = await leggiLead()
           if (fresco.some((l) => l.email.trim().toLowerCase() === x.email)) { setDati(fresco); continue }
-          const dopo = await nuovoLead({ nome: x.nome, azienda: '', telefono: '', email: x.email, da_dove: 'Calendario', note: `Call in calendario: ${x.call.titolo}` })
+          const dopo = await nuovoLead({ nome: x.nome, azienda: '', telefono: '', email: x.email, da_dove: 'Altro', note: `Arrivato dal calendario: ${x.call.titolo}` })
           const nuovo = dopo.find((l) => l.email.trim().toLowerCase() === x.email)
-          setDati(nuovo ? await aggiornaLead(nuovo.id, { stato: x.stato, chi: 'Dre' }) : dopo)
+          if (!nuovo) throw new Error('il foglio non l’ha preso')
+          setDati(await aggiornaLead(nuovo.id, { stato: x.stato, chi: 'Dre' }))
           mostra({ testo: `${x.nome} aveva una call in calendario: l’ho messo nel foglio.` })
-        } catch { /* si riprova da un altro dispositivo; intanto la call resta nel calendario */ }
+        } catch (e) {
+          // mai in silenzio: si dice, e alla prossima apertura si riprova
+          try { localStorage.setItem(PROVATE, JSON.stringify((JSON.parse(localStorage.getItem(PROVATE) || '[]') as string[]).filter((id) => id !== x.call.id))) } catch { /* niente */ }
+          mostra({ testo: `${x.nome} ha una call in calendario ma non sono riuscito a metterlo nel foglio: ${e instanceof Error ? e.message : 'errore'}.` })
+        }
       }
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps

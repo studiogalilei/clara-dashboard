@@ -260,7 +260,7 @@ export async function impostaCall(l: LeadPiu, tipo: TipoCall, inizio: Date): Pro
 // ---------- le call senza lead (22/12) ----------
 // Dre: «c'e' una call adesso, ma il lead sul Desk non lo vedo». Una call prenotata fuori dal modulo (Cal.com, a mano,
 // da un collega) non crea la riga nel foglio, e il Desk mostrava solo i lead del foglio: la call spariva. Qui si
-// trovano le call di oggi e dei prossimi 7 giorni con un ospite esterno che nel foglio non c'e'; il Desk le aggiunge.
+// trovano le call di oggi (anche finite: il lead serve per il seguito) e dei prossimi 7 giorni con un ospite esterno che nel foglio non c'e'; il Desk le aggiunge.
 export interface CallSenzaLead { call: Call; email: string; nome: string; stato: 'Call conoscitiva' | 'Call offerta' }
 
 const DI_LAVORO = /studio\s*galilei/i
@@ -282,7 +282,7 @@ export function callSenzaLead(cal: DatiCal | null, lista: Pick<Lead, 'email'>[],
   const out: CallSenzaLead[] = []
   for (const c of cal.call) {
     const t = new Date(c.inizio).getTime()
-    if (t < da || t >= a || new Date(c.fine).getTime() < ora.getTime()) continue
+    if (t < da || t >= a) continue
     if (!DI_LAVORO.test(c.titolo) || !E_UNA_CALL.test(c.titolo)) continue
     const esterni = c.ospiti.map((o) => o.email.trim().toLowerCase()).filter((e) => e && !e.endsWith('@studiogalilei.com'))
     if (!esterni.length || esterni.some((e) => note.has(e))) continue
