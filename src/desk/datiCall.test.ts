@@ -1,7 +1,7 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
 import { aggancia, callDellaSettimana, linkFissaCall, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
-import { TIPI_CALL, testoInvito } from './datiCall'
+import { TIPI_CALL, callSenzaLead, nomeDaTitolo, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
 const ORA = new Date(2026, 11, 21, 17, 0)
@@ -86,5 +86,28 @@ describe('Imposta call', () => {
   })
   it('quattro tipi, con durata', () => {
     expect(TIPI_CALL.map((x) => x.nome)).toEqual(['Call conoscitiva', 'Presentazione proposta', 'Call di allineamento', 'Firma contratto'])
+  })
+})
+
+// 22/12: la call delle 16 con un ospite che nel foglio non c'era (prenotata fuori dal modulo) non si vedeva nel Desk
+describe('le call senza lead', () => {
+  const ora = new Date('2026-12-22T14:05:00+01:00')
+  const call = (id: string, email: string, inizio: string, titolo: string): Call => ({
+    id, inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo, link: '', apri: '',
+    ospiti: [{ email: 'dramane@studiogalilei.com', risposta: 'accepted' }, { email, risposta: 'needsAction' }], calendari: [], squadra: [],
+  })
+  const cal: DatiCal = { aggiornato: '', prospect: [], call: [
+    call('1', 'nel.foglio@esempio.it', '2026-12-22T15:00:00+01:00', 'Studio Galilei - Luca Esempio - prima ora di allineamento'),
+    call('2', 'nuovo@esempio.it', '2026-12-22T16:00:00+01:00', "Salvo Esempio' e Studio Galilei, call conoscitiva"),
+    call('3', 'fornitore@esempio.it', '2026-12-22T18:00:00+01:00', 'Pranzo con il fornitore'),
+    call('4', 'ieri@esempio.it', '2026-12-22T09:00:00+01:00', 'Ieri Esempio e Studio Galilei, call conoscitiva'),
+  ] }
+  it('trova solo le call di lavoro, non finite, con un esterno che nel foglio non c\'e\'', () => {
+    const r = callSenzaLead(cal, [{ email: 'Nel.Foglio@esempio.it' }], ora)
+    expect(r.map((x) => [x.email, x.nome, x.stato])).toEqual([['nuovo@esempio.it', "Salvo Esempio'", 'Call conoscitiva']])
+  })
+  it('il nome dal titolo, se no dalla mail', () => {
+    expect(nomeDaTitolo('Studio Galilei - Luca Esempio - prima ora di allineamento', 'x@y.it')).toBe('Luca Esempio')
+    expect(nomeDaTitolo('Call', 'mario.esempio85@gmail.com')).toBe('mario esempio')
   })
 })
