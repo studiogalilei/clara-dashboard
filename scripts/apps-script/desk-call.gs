@@ -7,10 +7,10 @@
 //
 // I numeri veri (foglio, cartella, calendari) non stanno qui: questo file e' pubblico. Si mettono nelle
 // Proprieta' dello script (Impostazioni del progetto > Proprieta' script): FOGLIO_ID, CARTELLA_ID, CALENDARI
-// (le mail separate da virgola). La chiave CHIAVE la crea prepara().
+// (le mail separate da virgola). Niente chiavi: chi chiede si controlla con delTeam_.
 // Serve il servizio avanzato «Google Calendar API» (Servizi > +), per il link di Meet e gli invitati.
 //
-// Si pubblica come App web: Esegui come «Me», Chi ha accesso «Chiunque». Senza la chiave risponde solo «no».
+// Si pubblica come App web: Esegui come «Me», Chi ha accesso «Chiunque». A chi non e' entrato nel Desk risponde solo «no».
 
 // Nella copia da incollare (fuori da questo repository) qui ci sono i valori veri: prepara() li salva nelle Proprieta'.
 const VALORI = { FOGLIO_ID: '', CARTELLA_ID: '', CALENDARI: '' }
@@ -21,31 +21,38 @@ const GIORNI_AVANTI = 60
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k) || '' }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON) }
 
-/** Da lanciare una volta dall'editor: crea la chiave e scrive nel registro l'indirizzo da dare al Desk. */
+/** Da lanciare una volta dall'editor: salva i valori e prova la lettura. */
 function prepara() {
   const p = PropertiesService.getScriptProperties()
   Object.keys(VALORI).forEach(function (k) { if (VALORI[k] && !p.getProperty(k)) p.setProperty(k, VALORI[k]) })
-  if (!p.getProperty('CHIAVE')) p.setProperty('CHIAVE', Utilities.getUuid().replace(/-/g, ''))
-  const url = ScriptApp.getService().getUrl()
-  Logger.log(url ? 'Indirizzo per il Desk (segreto DESK_CALL_URL): ' + url + '?k=' + p.getProperty('CHIAVE')
-    : 'Prima pubblica lo script come App web, poi rilancia prepara().')
-  Logger.log('Prova: ' + JSON.stringify(leggi_()).slice(0, 1500))
+  p.deleteProperty('CHIAVE') // 22/12: niente piu' chiave, vedi delTeam_
+  Logger.log('Controllo accessi: chi non e\' entrato riceve ' + delTeam_({ token: 'x', apikey: 'x' }))
+  const d = leggi_()
+  Logger.log('Prova: ' + d.call.length + ' call, ' + d.prospect.length + ' prospect')
 }
 
-function doGet(e) {
-  const k = prop_('CHIAVE')
-  if (!k || !e || !e.parameter || e.parameter.k !== k) return json_({ ok: false, perche: 'no' })
-  try { return json_(leggi_()) } catch (err) { return json_({ ok: false, perche: String(err) }) }
+// 22/12: chi chiede lo dice Supabase, non una chiave. Il Desk passa l'accesso della persona, qui si chiede a Supabase
+// di chi e': solo un account @studiogalilei.com confermato legge o imposta call. Nessun segreto da copiare o da perdere.
+const SUPABASE = 'https://tqssfcuzezlczfceqsmk.supabase.co'
+function delTeam_(d) {
+  if (!d || !d.token || !d.apikey) return false
+  const r = UrlFetchApp.fetch(SUPABASE + '/auth/v1/user', { muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + String(d.token), apikey: String(d.apikey) } })
+  if (r.getResponseCode() !== 200) return false
+  const u = JSON.parse(r.getContentText())
+  return INTERNI.test(String(u.email || '')) && !!u.email_confirmed_at
 }
+
+function doGet() { return json_({ ok: false, perche: 'no' }) }
 
 // 22/12, Dre: «Imposta call» dal Desk. Scelgo il tipo, il giorno e l'ora, premo Imposta e al lead arriva l'invito
 // Google Calendar con il link Meet. L'evento nasce sul calendario di Dre, a suo nome: lo crea solo il suo clic.
 function doPost(e) {
-  const k = prop_('CHIAVE')
-  if (!k || !e || !e.parameter || e.parameter.k !== k) return json_({ ok: false, perche: 'no' })
   try {
-    const d = JSON.parse((e.postData && e.postData.contents) || '{}')
+    const d = JSON.parse((e && e.postData && e.postData.contents) || '{}')
+    if (!delTeam_(d)) return json_({ ok: false, perche: 'no' })
     if (d.azione === 'imposta') return json_(imposta_(d))
+    if (d.azione === 'leggi') return json_(leggi_())
     return json_({ ok: false, perche: 'azione sconosciuta' })
   } catch (err) { return json_({ ok: false, perche: String(err) }) }
 }
