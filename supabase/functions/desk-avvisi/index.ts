@@ -8,6 +8,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { type Avviso, avvisiDovuti, avvisoNovita, type CallCal, COLORE, type LeadFoglio, type Novita, separa } from "./avvisi.ts";
+import { avvisiGiornata, daFare, giornoRoma } from "./giornata.ts";
 
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
 const CORS = {
@@ -77,6 +78,17 @@ Deno.serve(async (req) => {
   // una cosa ferma deve avvisare: se il calendario non si legge da un'ora, una notifica al giorno
   if (cal?.letto_il && adesso.getTime() - new Date(cal.letto_il).getTime() > 3_600_000) {
     dovuti.push({ chiave: `cal-fermo|${adesso.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })}`, chi: "Dre", titolo: `${COLORE.cambiata} Il calendario non si legge`, testo: "Da un'ora il Desk non vede le nuove prenotazioni. Guarda Google Calendar e avvisa Achille.", url: "/desk#/d/lead" });
+  }
+  // 23/12: la giornata. Si segna chi e' da fare man mano che si vede, cosi' la sera (e il Desk) sanno quanti sono fatti
+  const chiamate = (cal?.call ?? []) as CallCal[];
+  const oggi = giornoRoma(adesso);
+  const { data: g, error: eg } = await db.from("desk_giornata").select("visti").eq("giorno", oggi).maybeSingle();
+  if (eg) console.error("desk_giornata", eg.message);
+  else {
+    const prima = (g?.visti ?? []) as string[];
+    const visti = [...new Set([...prima, ...daFare(d.lead as LeadFoglio[], chiamate, adesso).map((l) => l.id)])];
+    if (!g || visti.length > prima.length) await db.from("desk_giornata").upsert({ giorno: oggi, visti });
+    dovuti.push(...avvisiGiornata(d.lead as LeadFoglio[], chiamate, visti, adesso));
   }
   let mandati = 0;
   for (const a of dovuti) {

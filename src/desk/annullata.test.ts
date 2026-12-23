@@ -1,0 +1,3 @@
+import { expect, it } from 'vitest'
+import { notaAnnullata } from '../../supabase/functions/desk-calendario/regole.ts'
+it('annullata: la nota dice perche\' va risentito, una volta sola', () => { const n = notaAnnullata('Vecchia nota. Altro', '2026-12-28T10:00:00+01:00'); expect(n).toBe('Ha annullato la call di lunedì 28/12 alle 10:00. Vecchia nota. Altro'); expect(n.match(/^Ha annullato la call di [^.]+\./)?.[0]).toBe('Ha annullato la call di lunedì 28/12 alle 10:00.'); expect(notaAnnullata(n, '2026-12-28T10:00:00+01:00')).toBe(n); expect(notaAnnullata(undefined, '2026-12-28T10:00:00+01:00')).toBe('Ha annullato la call di lunedì 28/12 alle 10:00.') })

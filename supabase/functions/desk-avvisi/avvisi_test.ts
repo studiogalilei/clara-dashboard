@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
+import { avvisiGiornata, conta } from "./giornata.ts";
 import { avvisiDovuti, chiamalo, quandoPromemoria, separa } from "./avvisi.ts";
 
 const t = "2026-12-09T14:00:00+01:00";
@@ -15,7 +16,7 @@ Deno.test("chiamata: 10 minuti prima, all'ora, e com'è andata 30 minuti dopo", 
 Deno.test("call: il messaggio della Chat prima, com'è andata 30 minuti dopo la fine", () => {
   // call conoscitiva alle 14: il video da 24 ore prima, il link da un'ora prima
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1441)), []);
-  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1440)).map((x) => [x.titolo, x.testo, x.chat, x.url]), [["🟣 Manda il video a Luca", "Call domani alle 14:00. Tocca il tasto viola nel Desk.", "x@y.it|video|2026-12-09T13:00:00.000Z", "/desk#/d/lead"]]);
+  assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-1440)).map((x) => [x.titolo, x.testo, x.chat, x.url]), [["🟣 Manda il video a Luca", "Call domani alle 14:00. Tocca il tasto viola nel Desk.", "x@y.it|video|2026-12-09T13:00:00.000Z", "/desk#/d/call"]]);
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-61)).map((x) => x.titolo), ["🟣 Manda il video a Luca"]);
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(-60)).map((x) => [x.titolo, x.chat]), [["🟣 Manda il link a Luca", "x@y.it|unora|2026-12-09T13:00:00.000Z"]]);
   assertEquals(avvisiDovuti([lead("Call conoscitiva")], a(30)), []);
@@ -57,7 +58,7 @@ Deno.test("offerte e follow-up", () => {
 
 Deno.test("lead nuovo: un avviso solo, subito, niente «Chiama» né «Com'è andata?»", () => {
   const nuovo = { ...lead("Da chiamare"), arrivato: t };
-  assertEquals(avvisiDovuti([nuovo], a(0)).map((x) => [x.titolo, x.testo, x.chiave]), [["🟢 Nuovo lead: Luca Esempio", "ESEMPIOBUS. Da chiamare.", "x@y.it|nuovo"]]);
+  assertEquals(avvisiDovuti([nuovo], a(0)).map((x) => [x.titolo, x.testo, x.chiave]), [["🟢 Nuovo lead: Luca Esempio", "ESEMPIOBUS. Nuovo da chiamare.", "x@y.it|nuovo"]]);
   assertEquals(avvisiDovuti([nuovo], a(3)).length, 1);
   assertEquals(avvisiDovuti([nuovo], a(30)), []);
   assertEquals(avvisiDovuti([nuovo], a(90)), []);
@@ -76,7 +77,7 @@ Deno.test("promemoria e call sono due cose", () => {
   assertEquals(titoli(a(30)), ["🔵 Com'è andata con Luca?"]);
   assertEquals(titoli(a(60)), ["🟣 Manda il video a Luca"]); // 24 ore prima della call vera
   assertEquals(titoli(a(24 * 60)), ["🟣 Manda il link a Luca"]); // un'ora prima
-  assertEquals(titoli(a(24 * 60 + 60 + 75)), ["🔵 Com'è andata con Luca?"]);
+  assertEquals(titoli(a(24 * 60 + 60 + 90)), ["🔵 Com'è andata con Luca?"]);
 });
 Deno.test("la data del foglio uguale alla call o all'arrivo non e' un promemoria; senza invito vale il foglio", () => {
   const l = { ...lead("Call conoscitiva"), email: "x@y.it" };
@@ -85,4 +86,31 @@ Deno.test("la data del foglio uguale alla call o all'arrivo non e' un promemoria
   assertEquals(separa([{ ...l, arrivato: t }], cal("2026-12-10T15:00:00+01:00"), a(-60)).map((x) => x.data), ["2026-12-10T15:00:00+01:00"]);
   assertEquals(separa([l], [], a(-60)), [l]);
   assertEquals(separa([{ ...l, stato: "Da chiamare" }], cal("2026-12-10T15:00:00+01:00"), a(-60)).map((x) => x.data), [t]);
+});
+
+// 23/12: la mattina cosa c'e', la sera com'e' andata la giornata (mercoledi' 9/12/2026)
+const g = (id: string, stato: string, data: string | null, chi = "") => ({ id, email: id, nome: `${id} Esempio`, azienda: "", stato, data, chi });
+const alle = (h: string, gg = "09") => new Date(`2026-12-${gg}T${h}:00+01:00`);
+const cal = [{ inizio: "2026-12-09T15:00:00+01:00", fine: "2026-12-09T16:00:00+01:00", ospiti: ["marco"] }, { inizio: "2026-12-08T16:00:00+01:00", fine: "2026-12-08T17:00:00+01:00", ospiti: ["ieri"] }];
+const mattino = [g("marco", "Call conoscitiva", "2026-12-09T15:00:00+01:00"), g("ieri", "Call conoscitiva", "2026-12-08T16:00:00+01:00"), g("nuovo", "Da chiamare", null), g("luca", "Follow-up", "2026-12-07T10:00:00+01:00"), g("poi", "Follow-up", "2026-12-14T10:00:00+01:00"), g("suo", "Follow-up", "2026-12-07T10:00:00+01:00", "Carlo"), g("chiuso", "Vinto", "2026-12-07T10:00:00+01:00")];
+Deno.test("mattina: una volta, all'ora sua, con la prima call e chi e' da aggiornare", () => {
+  assertEquals(avvisiGiornata(mattino, cal, [], alle("08:29")), []);
+  assertEquals(avvisiGiornata(mattino, cal, [], alle("08:45")), []);
+  assertEquals(avvisiGiornata(mattino, cal, [], alle("08:30")).map((x) => [x.chiave, x.titolo, x.testo]), [["mattina|2026-12-09", "☀️ Oggi 1 call, 1 nuovo e 2 follow-up", "Prima call alle 15:00 con Marco. Da aggiornare: Ieri."]]);
+  assertEquals(avvisiGiornata([], [], [], alle("08:30")), []);
+});
+Deno.test("sera: quanti fatti, chi resta, e la giornata chiusa", () => {
+  const visti = ["ieri", "nuovo", "luca", "marco"];
+  const sera = mattino.map((l) => l.id === "nuovo" ? { ...l, stato: "Non risponde", data: "2026-12-12T10:00:00+01:00" } : l);
+  assertEquals(avvisiGiornata(sera, cal, visti, alle("18:30")).map((x) => [x.titolo, x.testo]), [["🌙 1 su 4, ne mancano 3", "Com'è andata con Marco e Ieri? Resta Luca: sentilo o rimandalo."]]);
+  const tutto = sera.map((l) => ["marco", "ieri", "luca"].includes(l.id) ? { ...l, stato: "Follow-up", data: "2026-12-14T10:00:00+01:00" } : l);
+  assertEquals(avvisiGiornata(tutto, cal, visti, alle("18:30")).map((x) => [x.titolo, x.testo]), [["🌙 Giornata chiusa: 4 su 4", "Tutto aggiornato. A domani."]]);
+});
+Deno.test("sabato e domenica zitto, se non c'e' una call", () => {
+  assertEquals(avvisiGiornata(mattino, cal, [], alle("08:30", "12")), []);
+  assertEquals(avvisiGiornata(mattino, [{ inizio: "2026-12-12T15:00:00+01:00", fine: "2026-12-12T16:00:00+01:00", ospiti: ["marco"] }], [], alle("08:30", "12")).length, 1);
+});
+Deno.test("la call resta in arrivo fino a mezz'ora dopo la fine, poi e' da fare", () => {
+  assertEquals(conta(mattino, cal, [], alle("16:29")).restano.map((l) => l.id), ["ieri", "nuovo", "luca"]);
+  assertEquals(conta(mattino, cal, [], alle("16:30")).restano.map((l) => l.id), ["marco", "ieri", "nuovo", "luca"]);
 });

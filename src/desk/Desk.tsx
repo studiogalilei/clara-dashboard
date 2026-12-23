@@ -12,6 +12,8 @@
 // 21/12-22/12, Dre: in Da seguire le call lette dal suo calendario e «Fissa call» (datiCall.ts).
 // 21/12, Dre: «collegalo al dominio e fallo navigare clean». Su www.studiogalilei.com gli indirizzi sono puliti:
 // /desk/lead, /desk/chat, /desk/sa, /desk/chiusi, /desk/linkedin (next.config.ts del sito li serve). I vecchi
+// 23/12, Dre: «dividi sotto, proprio separate»: Call e Da seguire. Call sta a /desk#/d/call. Aprendo /desk da solo si va su
+// Call se oggi ce n'e' ancora una, se no su Da seguire. #/d/lead/<id> (dalle notifiche) apre la scheda di quel lead.
 // #/d/... (notifiche, widget, segnalibri) portano li'. Sulla copia di github.io resta il cancelletto.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -26,9 +28,12 @@ import Sa from './Sa'
 import Progetti from './Progetti'
 import { leggiPersone } from './datiProgetti'
 import { useDati } from '../ui/uso'
+import { calendarioRicordato } from './datiCall'
+import { giornoRoma, inArrivo } from '../../supabase/functions/desk-avvisi/giornata.ts'
 
-type Voce = 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin' | 'progetti'
+type Voce = 'call' | 'lead' | 'chat' | 'sa' | 'chiusi' | 'linkedin' | 'progetti'
 const VOCI: Array<{ voce: Voce; nome: string; icona: NomeIcona }> = [
+  { voce: 'call', nome: 'Call', icona: 'oggi' },
   { voce: 'lead', nome: 'Da seguire', icona: 'telefono' },
   // 22/12, Dre: «toglimi LinkedIn e la chat»; poi «promemoria nei filtri»: i promemoria stanno nel filtro di Da seguire.
   // Chat, S.A. e LinkedIn escono dal menu ma restano ai loro indirizzi.
@@ -46,7 +51,7 @@ if (PULITO) {
   if (m) window.history.replaceState(null, '', '/desk/' + m[1] + window.location.search)
 }
 /** L'indirizzo della voce: /desk/chat sul dominio, #/d/chat altrove. */
-const indirizzo = (v: string) => (PULITO ? '/desk/' + v : '#/d/' + v)
+const indirizzo = (v: string) => (PULITO && v !== 'call' ? '/desk/' + v : (PULITO ? '/desk' : '') + '#/d/' + v)
 
 function leggi(): Voce {
   const h = window.location.hash.startsWith('#/d/') || !PULITO
@@ -57,13 +62,24 @@ function leggi(): Voce {
   if (/^#\/d\/chat/.test(h)) return 'chat'
   if (/^#\/d\/sa/.test(h)) return 'sa'
   if (/^#\/d\/progetti/.test(h)) return 'progetti'
-  return 'lead'
+  if (/^#\/d\/call/.test(h)) return 'call'
+  if (/^#\/d\/lead/.test(h)) return 'lead'
+  const ora = new Date()
+  const oggi = calendarioRicordato()?.call.some((c) => giornoRoma(new Date(c.inizio)) === giornoRoma(ora) && inArrivo(c, ora) && c.ospiti.some((o) => !o.email.endsWith('@studiogalilei.com')))
+  return oggi ? 'call' : 'lead'
+}
+
+/** Il lead da aprire subito, se si arriva da una notifica. */
+function leadDaAprire(): string | null {
+  const m = /^#\/d\/lead\/(.+)$/.exec(window.location.hash)
+  try { return m ? decodeURIComponent(m[1]) : null } catch { return null }
 }
 
 export default function Desk() {
   const [session, setSession] = useState<Session | null>(null)
   const [pronta, setPronta] = useState(false)
   const [voce, setVoce] = useState<Voce>(leggi)
+  const [daAprire, setDaAprire] = useState(leadDaAprire)
   const [password, setPassword] = useState(() => arrivoDaRecupero || /^#\/d\/password/.test(window.location.hash))
 
   useEffect(() => {
@@ -72,17 +88,26 @@ export default function Desk() {
     return () => sub?.subscription.unsubscribe()
   }, [])
   useEffect(() => {
-    const cambia = () => { setVoce(leggi()); if (/^#\/d\/password/.test(window.location.hash)) setPassword(true) }
+    const cambia = () => { setVoce(leggi()); setDaAprire(leadDaAprire()); if (/^#\/d\/password/.test(window.location.hash)) setPassword(true) }
     window.addEventListener('hashchange', cambia)
     window.addEventListener('popstate', cambia)
-    return () => { window.removeEventListener('hashchange', cambia); window.removeEventListener('popstate', cambia) }
+    // il Desk e' gia' aperto e si tocca una notifica: il service worker dice dove andare (public/push-sw.js)
+    const sw = navigator.serviceWorker
+    const dallaNotifica = (e: MessageEvent) => {
+      const url = (e.data as { apri?: string } | null)?.apri
+      const h = url ? new URL(url, window.location.origin).hash : ''
+      if (h.startsWith('#/d/')) window.location.hash = h
+    }
+    sw?.addEventListener('message', dallaNotifica)
+    sw?.startMessages()
+    return () => { window.removeEventListener('hashchange', cambia); window.removeEventListener('popstate', cambia); sw?.removeEventListener('message', dallaNotifica) }
   }, [])
 
   /** Cambia voce senza ricaricare: sul dominio l'indirizzo pulito, altrove il cancelletto. */
   const vai = (v: Voce) => {
-    if (PULITO) window.history.pushState(null, '', indirizzo(v))
-    else window.location.hash = '#/d/' + v
+    window.history.pushState(null, '', indirizzo(v))
     setVoce(v)
+    setDaAprire(null)
   }
   const clic = (v: Voce) => (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -129,7 +154,7 @@ export default function Desk() {
       </nav>
 
       <main className="min-w-0 flex-1 px-[max(0.875rem,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(14px+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
-        {vista === 'progetti' ? <Progetti io={session.user.email ?? ''} /> : voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead chiusi={voce === 'chiusi'} email={session.user.email ?? ''} />}
+        {vista === 'progetti' ? <Progetti io={session.user.email ?? ''} /> : voce === 'linkedin' ? <Linkedin /> : voce === 'chat' ? <Chat /> : voce === 'sa' ? <Sa /> : <Lead vista={voce} daAprire={daAprire} aperta={() => { window.history.replaceState(null, '', indirizzo('lead')); setDaAprire(null) }} />}
       </main>
 
       <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-40 border-t border-bordo bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

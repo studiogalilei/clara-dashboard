@@ -13,7 +13,7 @@
 //
 // IN CLOUD: verify_jwt false (la chiama pg_cron). Chi la chiama da fuori non riceve dati, e legge al massimo una volta ogni 3 minuti.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { confronta, type Evento, fotografa, type LeadCal, quandoCall, type Vista } from "./regole.ts";
+import { confronta, type Evento, fotografa, type LeadCal, notaAnnullata, quandoCall, type Vista } from "./regole.ts";
 
 const SCRIPT = "https://script.google.com/macros/s/AKfycbx5ufKecg9VyoNw7zgLucoIplw7KhHOEN3SxwQ-9fF-gVpgf6S59su5ZFfbdQSoNnTikw/exec";
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
               // la data diventa adesso: la notifica e' gia' «Call annullata», le altre su quest'ora sarebbero doppie
               const base = `${p.lead.id}|${p.data}`;
               await db.from("desk_avvisi").upsert(["prima", "ora", "dopo"].map((t) => ({ chiave: `${base}|${t}` })), { onConflict: "chiave", ignoreDuplicates: true });
-              lead = await foglio({ azione: "aggiorna", id: p.lead.id, campi: { data: p.data } });
+              lead = await foglio({ azione: "aggiorna", id: p.lead.id, campi: { data: p.data, note: notaAnnullata(p.lead.note, p.vista.inizio) } });
             }
             novita.push({ chiave: `${p.vista.id}|${p.vista.inizio}|annullata`, tipo: "annullata", lead: p.lead?.id ?? "", nome: p.vista.nome, testo: `Era ${quandoCall(p.vista.inizio)}. Sentilo per fissarne un'altra.` });
           }

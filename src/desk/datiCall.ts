@@ -9,6 +9,7 @@ import type { Lead } from './datiLead'
 import { propostaCall } from './regoleChat'
 import { titoli } from './nomi'
 import type { Prenotazione } from './datiPrenotazioni'
+import { inArrivo } from '../../supabase/functions/desk-avvisi/giornata.ts'
 
 export const DRE = 'dramane@studiogalilei.com'
 
@@ -30,7 +31,7 @@ export interface Call {
 export interface Prospect { chiave: string; codice: string; cartella: string; scheda: string; domande: string }
 export interface DatiCal { aggiornato: string; call: Call[]; prospect: Prospect[] }
 
-/** Il lead con quello che sa il calendario. `call` e' la prossima call in calendario (anche quella di oggi gia' iniziata). */
+/** Il lead con quello che sa il calendario. `call` e' la prossima call in calendario (fino a mezz'ora dopo la fine). */
 export interface LeadPiu extends Lead {
   codice?: string
   cartella?: string
@@ -72,25 +73,23 @@ export const STATI_CALL = ['Call conoscitiva', 'Call offerta'] as const
 export const inCall = (l: Lead) => (STATI_CALL as readonly string[]).includes(l.stato)
 export const chiaveLead = (l: Pick<Lead, 'email' | 'telefono'>) =>
   (l.email || '').trim().toLowerCase() || ((l.telefono || '').replace(/\D/g, '') ? `tel:${(l.telefono || '').replace(/\D/g, '')}` : '')
-const inizioGiorno = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate())
 
 /**
- * Aggancia a ogni lead la sua prossima call (da oggi in poi) e il codice PS. Per chi e' in uno stato di call la data
+ * Aggancia a ogni lead la sua prossima call e il codice PS. Per chi e' in uno stato di call la data
  * della call (`data`) e' quella del calendario: non puo' piu' divergere. La data del foglio resta sempre di Dre: e'
  * quando si e' segnato di risentirlo, e se non e' l'ora della call sta in `richiamo` (22/12: prima il calendario la
  * copriva, e «chiama Marco oggi alle 14 per spostare la call» spariva dalla lista).
  */
 export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): LeadPiu[] {
   if (!cal) return lista
-  const oggi = inizioGiorno(ora).getTime()
-  const prossime = cal.call.filter((c) => new Date(c.fine).getTime() >= oggi)
+  const prossime = cal.call.filter((c) => inArrivo(c, ora))
   const pros = new Map(cal.prospect.map((p) => [p.chiave, p]))
   return lista.map((l) => {
     const email = (l.email || '').trim().toLowerCase()
     const call = email ? prossime.find((c) => c.ospiti.some((o) => o.email === email)) : undefined
     const p = pros.get(chiaveLead(l))
     const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call,
-      fatta: email ? cal.call.filter((c) => new Date(c.fine).getTime() < oggi && c.ospiti.some((o) => o.email === email)).at(-1)?.inizio : undefined }
+      fatta: email ? cal.call.filter((c) => !inArrivo(c, ora) && c.ospiti.some((o) => o.email === email)).at(-1)?.inizio : undefined }
     if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data, richiamo: segnatoDaDre(l, call) ? l.data : undefined })
     return piu
   })

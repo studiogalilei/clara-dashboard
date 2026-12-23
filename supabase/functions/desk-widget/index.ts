@@ -45,15 +45,17 @@ Deno.serve(async (req) => {
     .map((l) => ({ l, quando: new Date(l.data as string) }))
     .filter((x) => !isNaN(x.quando.getTime()))
     .sort((a, b) => a.quando.getTime() - b.quando.getTime());
+  const eCall = (x: { l: LeadFoglio }) => x.l.stato.startsWith("Call ");
+  // mezz'ora dopo la fine la call e' da aggiornare, come nel Desk
+  const finita = (x: { l: LeadFoglio; quando: Date }) => (x.l.fine ? new Date(x.l.fine).getTime() : x.quando.getTime() + 3_600_000) + 30 * 60_000 <= adesso.getTime();
   const voce = (x: { l: LeadFoglio; quando: Date }) => ({
     ora: giorno(x.quando) === oggi ? ora(x.quando) : dataBreve(x.quando),
-    cosa: x.l.stato.startsWith("Call ") && giorno(x.quando) < oggi ? `Com'è andata con ${chiamalo(x.l)}?` : cosa(x.l.stato, chiamalo(x.l)),
+    cosa: eCall(x) && finita(x) ? `Com'è andata con ${chiamalo(x.l)}?` : cosa(x.l.stato, chiamalo(x.l)),
     azienda: azienda(x.l),
     indietro: giorno(x.quando) < oggi || x.quando.getTime() < adesso.getTime() - 30 * 60000,
   });
   // e lo stesso ordine: le call di oggi, i nuovi da chiamare, i follow-up
-  const eCall = (x: { l: LeadFoglio }) => x.l.stato.startsWith("Call ");
-  const blocco = (x: { l: LeadFoglio; quando: Date }) => eCall(x) && giorno(x.quando) === oggi ? 0 : x.l.stato === "Da chiamare" ? 1 : 2;
+  const blocco = (x: { l: LeadFoglio; quando: Date }) => eCall(x) && !finita(x) ? 0 : x.l.stato === "Da chiamare" ? 1 : 2;
   const diOggi = miei.filter((x) => giorno(x.quando) <= oggi).sort((a, b) => blocco(a) - blocco(b)).map(voce);
   const poi = miei.find((x) => giorno(x.quando) > oggi);
   return rispondi({ ok: true, chi: chiave.chi, oggi: diOggi, poi: poi ? { ...voce(poi), ora: ora(poi.quando), giorno: poi.quando.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "numeric", timeZone: "Europe/Rome" }) } : null });

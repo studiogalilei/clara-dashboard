@@ -19,7 +19,11 @@ self.addEventListener('notificationclick', (event) => {
   const url = new URL((event.notification.data && event.notification.data.url) || '/desk#/d/lead', self.location.origin).href
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((finestre) => {
     // una finestra del Desk gia' aperta si porta davanti; altrimenti se ne apre una
-    for (const f of finestre) if (/\/(desk|clara)/.test(new URL(f.url).pathname)) return f.focus()
+    for (const f of finestre) if (/\/(desk|clara)/.test(new URL(f.url).pathname)) {
+      // gia' aperto: gli si dice quale scheda mostrare (Desk.tsx)
+      f.postMessage({ apri: url })
+      return f.focus()
+    }
     return self.clients.openWindow(url)
   }))
 })

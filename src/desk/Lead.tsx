@@ -13,8 +13,10 @@ import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
 import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, calendarioRicordato, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
-import { blocchi, momento, nuovoOrdine } from './blocchi'
+import { blocchi, momento, nuovoOrdine, type Giorno } from './blocchi'
 import { PUNTO, TONO, nomeStato } from './stati'
+import { PASSI, leggiVisti, leggiVolte, nonRisponde, scaduta, segnaVolte, traGiorni } from './rimandi'
+import { conta } from '../../supabase/functions/desk-avvisi/giornata.ts'
 import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
@@ -95,6 +97,7 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
   const q = quando({ ...l, data: momento(l) }, ora)
   const promemoriaSuo = l.richiamo ? new Date(l.richiamo) : null
   const senzaInvito = daFissare([l], cal).length > 0
+  const annullata = senzaInvito ? l.note.match(/^Ha annullato la call di [^.]+\./)?.[0] : undefined
   const t = titoli(l)
   return (
     <li ref={rif} style={stile} className={`carta flex flex-wrap items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
@@ -112,9 +115,10 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
             <Pillola stato={l.stato} />
             {haPrenotato(l) && inCall(l) && <span className="inline-flex shrink-0 items-center rounded-md border border-navy bg-white px-2 py-px text-[12.5px] font-semibold text-navy">Prenotata online</span>}
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
-            {senzaInvito && !l.fatta && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
+            {senzaInvito && !l.fatta && !annullata && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
-          {l.fatta && (senzaInvito || (l.stato === 'Da chiamare' && !l.call)) && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">C’era la call {giorno(new Date(l.fatta), ora)}. Com’è andata?</p>}
+          {annullata && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">{annullata}</p>}
+          {l.fatta && !annullata && (senzaInvito || (l.stato === 'Da chiamare' && !l.call)) && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">C’era la call {giorno(new Date(l.fatta), ora)}. Com’è andata?</p>}
           {promemoriaSuo && <p className="mt-1 text-[13.5px] text-inchiostro">Ti sei segnato di sentirlo {giorno(promemoriaSuo, ora)} alle {promemoriaSuo.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>}
           {nota && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">{nota}</p>}
         </div>
@@ -206,13 +210,11 @@ const giornoOra = (iso: string) => {
 function scorciatoie(): Array<{ nome: string; d: Date }> {
   const tra = (giorni: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); d.setHours(h, m, 0, 0); return d }
   const fraUnOra = new Date(Date.now() + 3_600_000); fraUnOra.setMinutes(fraUnOra.getMinutes() < 30 ? 30 : 60, 0, 0)
-  const lunedi = tra((8 - new Date().getDay()) % 7 || 7, 10)
   return [
     { nome: 'Tra un’ora', d: fraUnOra },
     { nome: 'Domani 10:00', d: tra(1, 10) },
     { nome: 'Domani 15:00', d: tra(1, 15) },
-    { nome: 'Tra 3 giorni', d: tra(3, 10) },
-    { nome: 'Lunedì', d: lunedi },
+    ...PASSI.map((g) => ({ nome: `Tra ${g} giorni`, d: traGiorni(g) })),
   ]
 }
 
@@ -448,7 +450,7 @@ function DalSito({ l }: { l: LeadPiu }) {
   )
 }
 
-function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
+function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; volte: number; senzaRisposta: () => void; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
   const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
@@ -458,7 +460,14 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
   const segnata = call && l.call ? l.richiamo ?? '' : l.data
   const titoloData = call && !cal ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
-  const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
+// 23/12: lo stesso per i rimandi. Follow-up senza un giorno futuro torna tra 3 giorni; Non risponde ha il suo ritmo
+  const scegli = (s: Stato) => {
+    if (s === 'Non risponde') senzaRisposta()
+    else if (s === 'Offerte da preparare' && l.stato !== s) salva({ stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() })
+    else if (s === 'Follow-up' && l.stato !== s && scaduta(l.dataFoglio ?? l.data)) salva({ stato: s, data: traGiorni(3).toISOString() })
+    else salva({ stato: s })
+  }
+  const muto = l.stato === 'Non risponde' && !l.call && scaduta(l.data)
   const nomi = titoli(l)
   const sotto = nomi.sotto || (nomi.manca && !chiuso(l) ? 'Azienda da chiedere' : undefined)
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
@@ -475,6 +484,16 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
 
       <Sezione titolo="Stato">
         <Griglia valori={STATI} destra={USCITE} scelto={l.stato} toni={TONO} punti={PUNTO} cambia={scegli} />
+        {muto && volte < PASSI.length && <p className="mt-2 text-[14px] text-inchiostro">Se non risponde ancora, tocca di nuovo «Non risponde»: torna tra {PASSI[volte]} giorni.</p>}
+        {muto && volte >= PASSI.length && (
+          <div className="mt-2 rounded-[12px] border border-attesa-bordo bg-attesa-fondo px-3 py-3">
+            <p className="text-[14.5px] font-semibold text-attesa-testo">Non ha risposto {volte} volte. Lo chiudi?</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { salva({ stato: 'Perso', perso: 'Mai risposto' }); chiudi() }} className="min-h-11 rounded-[10px] bg-navy px-3 text-[14px] font-semibold text-white hover:bg-navy-scuro">Chiudi, mai risposto</button>
+              <button type="button" onClick={() => salva({ data: traGiorni(14).toISOString() })} className="min-h-11 rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Riprova tra 14 giorni</button>
+            </div>
+          </div>
+        )}
       </Sezione>
 
       {l.stato === 'Perso' && (
@@ -672,7 +691,22 @@ function Blocco({ titolo, quanti, children }: { titolo: string; quanti: number; 
   )
 }
 
-export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
+/** 23/12, Dre: «che mi si crei un'abitudine». Quanti ne ha fatti oggi e quanti mancano; la stessa conta della notifica della sera. */
+function Giornata({ fatti, totale }: { fatti: number; totale: number }) {
+  if (!totale) return null
+  const finita = fatti === totale
+  return (
+    <div className="mb-5 px-1">
+      <p className={`text-[15px] font-semibold ${finita ? 'text-ok-testo' : 'text-inchiostro'}`}>{finita ? `Per oggi hai finito: ${fatti} su ${totale}` : `${fatti} di ${totale} fatti oggi`}</p>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-bordo" aria-hidden="true">
+        <div className={`h-full rounded-full transition-[width] duration-300 ${finita ? 'bg-ok-segno' : 'bg-navy'}`} style={{ width: `${(fatti / totale) * 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
+export default function Lead({ vista, daAprire, aperta }: { vista: string; daAprire: string | null; aperta: () => void }) {
+  const chiusi = vista === 'chiusi', inCallOra = vista === 'call'
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
   const calendario = useDati(leggiCalendario)
@@ -681,6 +715,11 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
   const [cerca, setCerca] = useState('')
+  // si arriva da una notifica: si apre la scheda di quel lead
+  useEffect(() => { if (daAprire) { setAperto(daAprire); aperta() } }, [daAprire, aperta])
+  const volte = useDati(leggiVolte)
+  const visti = useDati(leggiVisti)
+  const [vistiQui, setVistiQui] = useState<string[]>([])
   const inviati = useDati(leggiInviati)
   // l'ordine scelto trascinando: subito quello del dispositivo, poi quello condiviso (uguale su telefono e Mac)
   const [ordine, setOrdine] = useState<string[]>(ordineLocale)
@@ -724,10 +763,21 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
       .then((lista) => {
         setDati(lista)
         if (c.stato === 'Vinto') mostra({ testo: 'Vinto. Bravo.' })
+        else if (c.data && new Date(c.data) > new Date()) mostra({ testo: `${c.stato === 'Offerte da preparare' ? 'Da preparare entro' : 'Torna'} ${giornoOra(c.data).toLowerCase()}.` })
         else if (c.stato || c.data) mostra({ testo: 'Salvato nel foglio.' })
       })
       .catch((e: unknown) => { mostra({ testo: e instanceof Error ? e.message : 'Non ho salvato.' }); void rifai() })
   }, [setDati, prima, mostra, rifai])
+
+  // la conta dei tentativi riparte se nel frattempo e' passato a un altro stato
+  const quante = (l: LeadPiu) => (l.stato === 'Non risponde' ? volte.dati?.get(l.id) ?? 0 : 0)
+  const senzaRisposta = (l: LeadPiu) => {
+    if (l.stato === 'Non risponde' && !scaduta(l.data)) return
+    const r = nonRisponde(quante(l))
+    if (!r.data) return
+    salva(l.id, { stato: 'Non risponde', data: r.data })
+    void segnaVolte(l.id, r.volte).then(() => volte.rifai()).catch(() => mostra({ testo: 'Il giorno è salvato, il numero di tentativi no.' }))
+  }
 
   const crea = useCallback(async (n: Nuovo) => {
     const lista = await nuovoLead(n)
@@ -752,7 +802,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   // sulla carta di chi ha un promemoria da mandare (con il filtro acceso) il tasto e' Manda, con il messaggio pronto
   // 22/12, Dre: «il pulsante per i promemoria accanto agli altri, di un colore riconoscibile». Viola, su ogni lead che
   // ne ha uno da mandare adesso (24 ore prima e un'ora prima della call), con il messaggio WhatsApp gia' pronto
-  const cartaDi = (l: LeadPiu, siSposta = false) => {
+  const cartaDi = (l: LeadPiu, siSposta = false, nota?: string) => {
     const m = daMandare.get(l.id)
     const quando = m?.call ? `${giorno(m.call, ora)} ${m.call.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''
     const promemoria = m && l.telefono ? {
@@ -766,7 +816,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
       ),
     } : undefined
     const C = siSposta ? CartaSpostabile : Carta
-    return <C key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} promemoria={promemoria} />
+    return <C key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} nota={nota} promemoria={promemoria} />
   }
   const b = blocchi(aperti, ordine, calPronto, ora)
   const sposta = (righe: LeadPiu[], altro: LeadPiu[]) => (e: DragEndEvent) => {
@@ -786,7 +836,16 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
       </DndContext>
     </Blocco>
   )
+  const perGiorno = (giorni: Giorno[]) => giorni.map((g) => (
+    <Blocco key={g.chiave} titolo={nomeGiorno(g.data)} quanti={g.righe.length}>
+      <ul className="space-y-2.5">{g.righe.map((l) => cartaDi(l))}</ul>
+    </Blocco>
+  ))
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
+  const giornata = conta(dati ?? prima ?? [], (cal?.call ?? []).map((c) => ({ ...c, ospiti: c.ospiti.map((o) => o.email.toLowerCase()) })), [...(visti.dati ?? []), ...vistiQui], ora)
+  // chi e' da fare si segna anche qui: rimandato un attimo dopo, conta come fatto senza aspettare il giro del server
+  const nuoviVisti = giornata.restano.map((l) => l.id).filter((id) => !vistiQui.includes(id))
+  if (nuoviVisti.length) setVistiQui([...vistiQui, ...nuoviVisti])
   const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
 
   // una riga sola sul calendario: collegato (con l'ora della lettura) o no, detto senza allarmi
@@ -800,7 +859,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     <div className="mx-auto max-w-2xl pb-10">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h1 className="font-titolo text-[26px] font-extrabold leading-tight text-navy">{chiusi ? 'Vinti e persi' : 'Da seguire'}</h1>
+          <h1 className="font-titolo text-[26px] font-extrabold leading-tight text-navy">{chiusi ? 'Vinti e persi' : inCallOra ? 'Call' : 'Da seguire'}</h1>
           {!chiusi && <p className="text-[14px] capitalize text-inchiostro">{oggiTesto}</p>}
         </div>
         {!chiusi && <button type="button" onClick={() => setNuovo(true)}
@@ -816,9 +875,10 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
             <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
             <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca azienda o nome" className={CAMPO_CERCA} />
           </label>
+          {!trovati && !inCallOra && !!tutti.length && !!visti.dati && <Giornata fatti={giornata.fatti} totale={giornata.totale} />}
           {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
           {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
-          {statoCal}
+          {inCallOra && statoCal}
         </>
       )}
 
@@ -829,25 +889,32 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
               ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : !aperti.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
-                : (
+              : inCallOra
+                ? (
                   <>
-                    <Blocco titolo="Call di oggi" quanti={b.call.length}>
+                    <Blocco titolo="Oggi" quanti={b.call.length}>
                       {b.call.length ? <ul className="space-y-2.5">{b.call.map((l) => cartaDi(l))}</ul> : <p className="px-1 text-[14.5px] text-inchiostro">Nessuna call oggi.</p>}
                     </Blocco>
-                    {b.nuovo.length > 0 && aMano('Nuovo da chiamare', b.nuovo, b.seguito)}
-                    {b.seguito.length > 0 && aMano('Follow-up', b.seguito, b.nuovo)}
-                    {b.dopo.map((g) => (
-                      <Blocco key={g.chiave} titolo={nomeGiorno(g.data)} quanti={g.righe.length}>
-                        <ul className="space-y-2.5">{g.righe.map((l) => cartaDi(l))}</ul>
-                      </Blocco>
-                    ))}
+                    {perGiorno(b.callDopo)}
                   </>
-                )}
+                )
+                : !b.nuovo.length && !b.seguito.length && !b.offerte.length && !b.dopo.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
+                  : (
+                    <>
+                      {b.nuovo.length > 0 && aMano('Nuovo da chiamare', b.nuovo, b.seguito)}
+                      {b.seguito.length > 0 && aMano('Follow-up', b.seguito, b.nuovo)}
+                      {b.offerte.length > 0 && (
+                        <Blocco titolo="Offerte da preparare" quanti={b.offerte.length}>
+                          <ul className="space-y-2.5">{b.offerte.map((l) => cartaDi(l, false, l.data ? `Entro ${giornoOra(l.data).toLowerCase()}` : undefined))}</ul>
+                        </Blocco>
+                      )}
+                      {perGiorno(b.dopo)}
+                    </>
+                  )}
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
-      {lead && <Scheda key={lead.id} l={lead} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {lead && <Scheda key={lead.id} l={lead} volte={quante(lead)} senzaRisposta={() => senzaRisposta(lead)} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
       {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
       {avviso}
     </div>

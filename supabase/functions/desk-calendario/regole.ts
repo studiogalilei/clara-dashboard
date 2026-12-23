@@ -3,7 +3,7 @@
 // desk-calendario, che gira da sola: il Desk legge il risultato. Qui niente rete: solo i conti, con i loro test.
 
 export interface Evento { id: string; inizio: string; fine: string; titolo: string; ospiti: { email: string }[] }
-export interface LeadCal { id: string; nome: string; azienda: string; email?: string; stato: string; data: string | null }
+export interface LeadCal { id: string; nome: string; azienda: string; email?: string; stato: string; data: string | null; note?: string }
 /** Come abbiamo visto un evento l'ultima volta. */
 export interface Vista { id: string; inizio: string; email: string; nome: string; conta: boolean }
 
@@ -101,3 +101,9 @@ export function quandoCall(iso: string): string {
   const d = new Date(iso), z = { timeZone: "Europe/Rome" } as const;
   return `${d.toLocaleDateString("it-IT", { weekday: "long", ...z })} ${d.toLocaleDateString("it-IT", { day: "numeric", month: "numeric", ...z })} alle ${d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", ...z })}`;
 }
+
+/** Annullata: lo si scrive in cima alla nota del lead, cosi' chi lo risente sa perche' (il Desk lo mostra sulla carta). */
+export const notaAnnullata = (note: string | undefined, inizio: string) => {
+  const riga = `Ha annullato la call di ${quandoCall(inizio)}.`;
+  return (note ?? "").includes(riga) ? note! : [riga, (note ?? "").trim()].filter(Boolean).join(" ");
+};
