@@ -13,7 +13,8 @@ import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
 import { TIPI_CALL, aggancia, callSenzaLead, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, prossimaData, trova, type LeadPiu, type TipoCall } from './datiCall'
-import { Codice } from './Squadra'
+import { PUNTO, TONO } from './stati'
+import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
 import { doppioniDi, eDoppione, leggiInfo, leggiScheda, linkGranolaTutti, salvaInfo, sitoDi, testoScheda, type Voce } from './datiInfo'
@@ -23,39 +24,17 @@ import {
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
-// 9/12, Dre: tutti gli stati in verde, in rosso solo «Non risponde» e «Perso» (10/12: «Da chiamare» bianco su giallo).
-const VERDE = 'bg-ok-fondo text-ok-testo border border-ok-bordo'
-const ROSSO = 'bg-no-fondo text-no-testo border border-no-bordo'
-// 10/12, Dre: «Da chiamare» bianco su giallo, che si vede subito chi c'e' da sentire
-const GIALLO = 'bg-giallo-segno text-white border border-giallo-segno'
-const TONO: Record<Stato, string> = {
-  'Da chiamare': GIALLO, 'Call conoscitiva': VERDE, 'Offerte da preparare': VERDE, 'Call offerta': VERDE,
-  'Follow-up': VERDE, 'Vinto': VERDE, 'Non risponde': ROSSO, 'Perso': ROSSO,
-}
-// nella scheda: lo stato scelto e' tinto del suo colore, gli altri grigio chiaro; il pallino dice il colore sempre
-const SCELTO_VERDE = 'bg-ok-fondo text-ok-testo ring-1 ring-ok-bordo'
-const SCELTO_ROSSO = 'bg-no-fondo text-no-testo ring-1 ring-no-bordo'
-const SCELTO_GIALLO = 'bg-giallo-segno text-white ring-1 ring-giallo-segno'
-const SCELTO: Record<Stato, string> = {
-  'Da chiamare': SCELTO_GIALLO, 'Call conoscitiva': SCELTO_VERDE, 'Offerte da preparare': SCELTO_VERDE, 'Call offerta': SCELTO_VERDE,
-  'Follow-up': SCELTO_VERDE, 'Vinto': SCELTO_VERDE, 'Non risponde': SCELTO_ROSSO, 'Perso': SCELTO_ROSSO,
-}
-const PUNTO: Record<Stato, string> = {
-  'Da chiamare': 'bg-giallo-segno', 'Call conoscitiva': 'bg-ok-segno', 'Offerte da preparare': 'bg-ok-segno', 'Call offerta': 'bg-ok-segno',
-  'Follow-up': 'bg-ok-segno', 'Vinto': 'bg-ok-segno', 'Non risponde': 'bg-no-segno', 'Perso': 'bg-no-segno',
-}
-
-// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. Oggi verde, domani blu, i giorni dopo gialli,
+// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. 23/12: titoli navy, il colore e' solo degli stati;
 // ognuno col suo titolo con la data come su Google Calendar («giovedì 10/12», «martedì 19/01»).
-type Fascia = { chiave: string; titolo: string; colore: string; ordine: number }
+type Fascia = { chiave: string; titolo: string; ordine: number }
 function fascia(l: LeadT, ora = new Date()): Fascia {
   const g = gruppo(l, ora)
-  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, colore: 'bg-[#15803d] !text-white', ordine: 0 }
-  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', colore: 'bg-spento !text-white', ordine: Infinity }
+  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, ordine: 0 }
+  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', ordine: Infinity }
   const d = new Date(l.data)
   const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
-  return { chiave: String(giorno.getTime()), titolo, colore: g === 'Domani' ? 'bg-blu-scuro !text-white' : 'bg-giallo-segno !text-inchiostro', ordine: giorno.getTime() }
+  return { chiave: String(giorno.getTime()), titolo, ordine: giorno.getTime() }
 }
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
@@ -79,16 +58,16 @@ function Gesti({ l }: { l: LeadPiu }) {
   const entra = linkDiOggi(l, new Date())
   const tondo = 'flex h-11 w-11 items-center justify-center rounded-xl'
   const chiama = l.telefono && (
-    <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${l.nome}`}
-       className={`${tondo} ${entra ? 'bg-velo text-inchiostro hover:bg-bordo' : 'bg-ok-segno text-white hover:bg-ok-testo'}`}>
+    <a href={`tel:${l.telefono.replace(/\s/g, '')}`} onClick={ferma} aria-label={`Chiama ${titoli(l).grande}`}
+       className={`${tondo} ${entra ? 'bg-velo text-inchiostro hover:bg-bordo' : 'bg-navy text-white hover:bg-navy-scuro'}`}>
       <Icona nome="telefono" className="h-[19px] w-[19px]" />
     </a>
   )
   if (entra) {
     return (
       <div className="flex shrink-0 items-center gap-1.5">
-        <a href={entra} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`Entra nella call con ${l.nome}`}
-           className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-ok-segno px-3.5 text-[14.5px] font-semibold text-white hover:bg-ok-testo">
+        <a href={entra} target="_blank" rel="noreferrer" onClick={ferma} aria-label={`Entra nella call con ${titoli(l).grande}`}
+           className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-[14.5px] font-semibold text-white hover:bg-navy-scuro">
           <Icona nome="esterno" className="h-[18px] w-[18px]" /> Entra
         </a>
         {chiama}
@@ -103,7 +82,7 @@ function Gesti({ l }: { l: LeadPiu }) {
       {chiama}
       <a href={daScrivere ? apriWhatsapp(l.telefono, testoNuovo(l, new Date())) : whatsapp(l.telefono)} target="_blank" rel="noreferrer"
          onClick={(e) => { ferma(e); if (daScrivere) void segnaInviato(`${l.id}|nuovo`).catch(() => undefined) }}
-         aria-label={daScrivere ? `Scrivi a ${l.nome} su WhatsApp, con il messaggio pronto` : `WhatsApp a ${l.nome}`}
+         aria-label={daScrivere ? `Scrivi a ${titoli(l).grande} su WhatsApp, con il messaggio pronto` : `WhatsApp a ${titoli(l).grande}`}
          className={`${tondo} bg-velo text-inchiostro hover:bg-bordo`}>
         <Icona nome="whatsapp" className="h-[19px] w-[19px]" />
       </a>
@@ -127,21 +106,22 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
   // la call si dice a parte quando l'ora a destra e' un'altra cosa (il promemoria di Dre)
   const altraCall = l.call && new Date(l.call.fine) > ora && l.call.inizio !== mostrata ? new Date(l.call.inizio) : null
   const senzaInvito = daFissare([l], cal).length > 0
+  const t = titoli(l)
   return (
     <li ref={rif} style={stile} className={`carta flex flex-wrap items-center hover:border-tenue ${preso ? 'relative z-10 shadow-lg ring-2 ring-blu-scuro' : ''}`}>
       {maniglia}
       <div role="button" tabIndex={0} onClick={apri} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri() } }}
            className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3.5 pr-4 ${maniglia ? 'pl-1' : 'pl-4'}`}>
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="truncate text-[16px] font-bold text-inchiostro">{l.nome || l.telefono}</p>
-            {q.testo && <span className={`shrink-0 text-[13.5px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
+          <p className="line-clamp-2 break-words text-[16.5px] font-bold leading-snug text-inchiostro">{t.grande}</p>
+          <div className="mt-0.5 flex items-baseline justify-between gap-2">
+            {t.sotto ? <p className="truncate text-[14px] text-inchiostro">{t.sotto}</p>
+              : t.manca && !chiuso(l) ? <p className="truncate text-[14px] text-tenue">Azienda da chiedere</p> : <span />}
+            {q.testo && <span className={`shrink-0 text-[14px] font-semibold ${q.ritardo ? 'text-no-testo' : 'text-inchiostro'}`}>{q.testo}</span>}
           </div>
-          {l.azienda && <p className="truncate text-[14px] text-tenue">{l.azienda}</p>}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Pillola stato={l.stato} />
-            <Codice codice={l.codice} />
-            {haPrenotato(l) && inCall(l) && <span className="inline-flex shrink-0 items-center rounded-md bg-blu-scuro px-2 py-0.5 text-[12.5px] font-semibold text-white">Prenotata online</span>}
+            {haPrenotato(l) && inCall(l) && <span className="inline-flex shrink-0 items-center rounded-md border border-navy bg-white px-2 py-px text-[12.5px] font-semibold text-navy">Prenotata online</span>}
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
             {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
@@ -165,7 +145,7 @@ function CartaSpostabile(p: React.ComponentProps<typeof Carta>) {
            stile={{ transform: CSS.Transform.toString(transform), transition }}
            maniglia={
              <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
-                     aria-label={`Sposta ${p.l.nome || 'il lead'} in alto o in basso`}
+                     aria-label={`Sposta ${titoli(p.l).grande} in alto o in basso`}
                      className="ml-1 flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-inchiostro hover:bg-velo active:cursor-grabbing">
                <Icona nome="maniglia" className="h-5 w-5" />
              </button>} />
@@ -295,7 +275,7 @@ function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => voi
         <div className="mt-3 flex gap-2">
           {stato !== 'ok' && (
             <button type="button" onClick={() => { void imposta() }} disabled={!l.email || !quando || stato === 'invio'}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-ok-segno px-4 text-[15px] font-semibold text-white hover:bg-ok-testo disabled:opacity-50">
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-navy px-4 text-[15px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">
               {stato === 'invio' ? 'Mando l’invito…' : 'Imposta e manda l’invito'}
             </button>
           )}
@@ -338,7 +318,7 @@ function Condividi({ l }: { l: LeadPiu }) {
   )
 }
 
-// 22/12, Dre: «sotto il nome del lead, tutto in ordine, tipo il client ID: il codice, il sito, il referente… e la
+// 22/12, Dre: «sotto il nome del lead, tutto in ordine: il sito, il referente… e la
 // possibilita' di inserire altre info, non tutto aperto». In cima: quello che si sa (foglio e ricerca di desk-aziende,
 // che parte da sola su ogni lead nuovo), poi le info aggiunte a mano e il tasto «Aggiungi info».
 const ETICHETTE = ['Altro referente', 'Altro numero', 'Altra email', 'Call Granola', 'Altro'] as const
@@ -388,7 +368,6 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
     <section aria-label="Scheda cliente" className="mb-4 rounded-[12px] border border-bordo">
       <div className="flex items-center justify-between gap-2 border-b border-bordo px-3 py-2">
         <h3 className="text-[13.5px] font-bold text-inchiostro">Scheda cliente</h3>
-        <Codice codice={l.codice} />
       </div>
       <dl className="divide-y divide-bordo text-[14.5px]">
         {righe.filter(([, v]) => v).map(([k, v], i) => (
@@ -437,7 +416,7 @@ function Doppioni({ l, altri, togli, apri }: { l: LeadPiu; altri: LeadPiu[]; tog
     <div className="mb-4 rounded-[12px] border border-attesa-bordo bg-attesa-fondo px-3 py-3">
       <p className="text-[14.5px] font-semibold text-attesa-testo">Sembra un doppione</p>
       <p className="mt-0.5 text-[14px] text-inchiostro">
-        Stesso {o.telefono && o.telefono.replace(/\D/g, '').slice(-9) === l.telefono.replace(/\D/g, '').slice(-9) ? 'numero' : 'indirizzo email'} di <b>{o.nome || o.telefono}</b> ({info(o)}).
+        Stesso {o.telefono && o.telefono.replace(/\D/g, '').slice(-9) === l.telefono.replace(/\D/g, '').slice(-9) ? 'numero' : 'indirizzo email'} di <b>{titoli(o).grande}</b> ({info(o)}).
         Questo: {info(l)}.
       </p>
       <div className="mt-2.5 flex flex-wrap gap-2">
@@ -460,8 +439,8 @@ function DalSito({ l }: { l: LeadPiu }) {
     ...(p?.risposte ?? []).map((v): [string, string] => [v.etichetta, v.valore]),
   ]
   return (
-    <section aria-label="Prenotata online" className="mb-4 overflow-hidden rounded-[12px] border border-blu-scuro">
-      <div className="bg-blu-scuro px-3 py-2 text-white">
+    <section aria-label="Prenotata online" className="mb-4 overflow-hidden rounded-[12px] border border-navy">
+      <div className="bg-navy px-3 py-2 text-white">
         <h3 className="text-[14px] font-bold">Call prenotata online</h3>
         {l.call && <p className="text-[13.5px]">{giornoOra(l.call.inizio)}</p>}
       </div>
@@ -491,21 +470,22 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
   const titoloData = call && !cal ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
   const scegli = (s: Stato) => salva(s === 'Offerte da preparare' && l.stato !== s ? { stato: s, data: new Date(Date.now() + 48 * 3600000).toISOString() } : { stato: s })
-  const sotto = l.azienda || undefined
+  const nomi = titoli(l)
+  const sotto = nomi.sotto || (nomi.manca && !chiuso(l) ? 'Azienda da chiedere' : undefined)
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
-    <Foglio titolo={l.nome || l.telefono} sotto={sotto} chiudi={esci}>
+    <Foglio titolo={nomi.grande} sotto={sotto} chiudi={esci}>
       <Doppioni l={l} altri={altri} togli={(c) => { salva(c); chiudi() }} apri={apri} />
       <SchedaCliente l={l} />
       <DalSito l={l} />
       <div className="grid grid-cols-3 gap-2">
-        {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-ok-segno text-white hover:bg-ok-testo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
+        {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-navy text-white hover:bg-navy-scuro`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
         {l.email && <a href={`mailto:${l.email}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="mail" className="h-5 w-5" />Email</a>}
       </div>
 
       <Sezione titolo="Stato">
-        <Griglia valori={STATI} destra={USCITE} scelto={l.stato} toni={SCELTO} punti={PUNTO} cambia={scegli} />
+        <Griglia valori={STATI} destra={USCITE} scelto={l.stato} toni={TONO} punti={PUNTO} cambia={scegli} />
       </Sezione>
 
       {l.stato === 'Perso' && (
@@ -557,7 +537,7 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
             <p className="text-[15.5px] font-semibold text-ok-testo">{giornoOra(l.call.inizio)}</p>
             <p className="text-[14px] text-inchiostro">{l.call.titolo}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {l.call.link && <a href={l.call.link} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-ok-segno px-3 text-[14px] font-semibold text-white hover:bg-ok-testo">Entra nella call</a>}
+              {l.call.link && <a href={l.call.link} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-navy px-3 text-[14px] font-semibold text-white hover:bg-navy-scuro">Entra nella call</a>}
               {l.call.apri && <a href={l.call.apri} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’invito</a>}
             </div>
             <p className="mt-2 text-[13.5px] text-inchiostro">Per spostarla, sposta l’invito in Google Calendar: il Desk si aggiorna da solo.</p>
@@ -653,7 +633,7 @@ function NuovoLead({ crea, chiudi }: { crea: (n: Nuovo) => Promise<void>; chiudi
           <textarea value={n.note} onChange={metti('note')} rows={2} className={`${campo} py-2.5`} /></label>
         {errore && <p role="alert" className="text-[14px] font-semibold text-no-testo">{errore}</p>}
         <button type="submit" disabled={!pronto || invio}
-                className="min-h-12 w-full rounded-[10px] bg-blu-scuro text-[16px] font-semibold text-white hover:bg-navy disabled:opacity-50">
+                className="min-h-12 w-full rounded-[10px] bg-navy text-[16px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">
           {invio ? 'Lo metto nel foglio…' : 'Aggiungi'}
         </button>
       </form>
@@ -842,8 +822,8 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     const promemoria = m && l.telefono ? {
       tasto: (
         <a href={apriWhatsapp(l.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); manda(m) }}
-           aria-label={`Manda il promemoria a ${l.nome} su WhatsApp`}
-           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-opp-segno px-3 text-[14.5px] font-semibold text-white hover:bg-opp-testo">
+           aria-label={`Manda il promemoria a ${titoli(l).grande} su WhatsApp`}
+           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-messaggio px-3 text-[14.5px] font-semibold text-white hover:bg-messaggio-scuro">
           <Icona nome="campana" className="h-[18px] w-[18px] shrink-0" />
           <span className="truncate">Manda promemoria{m.tipo === 'unora' ? " dell'ultima ora" : ''} · call {quando}</span>
         </a>
@@ -891,7 +871,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
           {!chiusi && <p className="text-[14px] capitalize text-inchiostro">{oggiTesto}</p>}
         </div>
         {!chiusi && <button type="button" onClick={() => setNuovo(true)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-blu-scuro px-4 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-navy">
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-navy px-4 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-navy-scuro">
           <Icona nome="piu" className="h-[18px] w-[18px]" /> Nuovo
         </button>}
       </div>
@@ -899,9 +879,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
       {!chiusi && (
         <>
           <label className="relative mb-2 block">
-            <span className="sr-only">Cerca per codice o nome</span>
+            <span className="sr-only">Cerca per azienda o nome</span>
             <Icona nome="cerca" className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-inchiostro" />
-            <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca: PS03, nome, azienda" className={CAMPO_CERCA} />
+            <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca azienda o nome" className={CAMPO_CERCA} />
           </label>
           {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
           {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
@@ -925,9 +905,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
               : !gruppi.length ? <Vuoto>{tolti.length ? 'Nessuno con questi filtri. Apri Filtri e rimetti le spunte.' : 'Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.'}</Vuoto>
                 : gruppi.map(({ f, righe }) => (
                   <section key={f.chiave} className="mb-6">
-                    <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                      <span className={`rounded-full px-3 py-1 ${f.colore}`}>{f.titolo}</span>
-                      <span className="font-sans text-[14px] font-semibold text-tenue">{righe.length}</span>
+                    <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
+                      <span className="first-letter:uppercase">{f.titolo}</span>
+                      <span className="font-sans text-[14px] font-semibold text-inchiostro">{righe.length}</span>
                     </h2>
                     <DndContext sensors={sensori} collisionDetection={closestCenter} onDragStart={() => { trascino.current = true }} onDragCancel={() => { trascino.current = false }} onDragEnd={sposta(righe)}>
                       <SortableContext items={righe.map((l) => l.id)} strategy={verticalListSortingStrategy}>
@@ -945,7 +925,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
           {FILTRI.map(([k, nome]) => <Spunta key={k} nome={nome} si={!tolti.includes(k)} quanti={conta(k)} cambia={() => giraSpunta(k)} />)}
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setTolti([])} className="min-h-11 flex-1 rounded-[10px] bg-velo text-[15px] font-semibold text-inchiostro hover:bg-bordo">Rimetti tutto</button>
-            <button type="button" onClick={() => setFiltriAperti(false)} className="min-h-11 flex-1 rounded-[10px] bg-blu-scuro text-[15px] font-semibold text-white hover:bg-navy">Mostra {scelti.length}</button>
+            <button type="button" onClick={() => setFiltriAperti(false)} className="min-h-11 flex-1 rounded-[10px] bg-navy text-[15px] font-semibold text-white hover:bg-navy-scuro">Mostra {scelti.length}</button>
           </div>
         </Foglio>
       )}

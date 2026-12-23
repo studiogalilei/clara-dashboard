@@ -2,6 +2,7 @@
 // condivide il cliente con una persona (desk_collaboratori) e lei lo trova nei Progetti, con stato, accordo, note (chi e
 // quando) e cose da fare con la spunta. I file restano nella cartella PS su Drive. Nomi e mail delle persone stanno
 // nel database, mai qui: il repository e' pubblico.
+import { aziendaVera } from './nomi'
 import { demo, supabase } from '../lib/supabase'
 import { chiaveLead, type LeadPiu } from './datiCall'
 
@@ -75,8 +76,8 @@ export async function leggiProgetti(): Promise<Progetto[]> {
  *  contatti freschi; stato, accordo e note restano. */
 export async function condividi(l: LeadPiu, persona: string, scheda = ''): Promise<void> {
   const riga = {
-    chiave: chiaveLead(l), nome: l.nome || '', azienda: l.azienda || '', email: l.email || '', telefono: l.telefono || '',
-    codice: l.codice || '', cartella: l.cartella || '',
+    chiave: chiaveLead(l), nome: l.nome || '', azienda: aziendaVera(l), email: l.email || '', telefono: l.telefono || '',
+    codice: '', cartella: l.cartella || '',
   }
   if (!riga.chiave) throw new Error('Al lead manca sia la mail sia il telefono: aggiungine uno nel foglio.')
   if (demo) {

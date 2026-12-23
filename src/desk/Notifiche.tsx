@@ -106,7 +106,7 @@ export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
       </div>
       {stato === 'da-attivare' && (
         <button type="button" disabled={lavoro} onClick={() => { void attiva() }}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-ok-segno px-4 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-ok-testo disabled:opacity-60">
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-navy px-4 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-navy-scuro disabled:opacity-60">
           {lavoro ? 'Un attimo' : 'Attiva'}
         </button>
       )}

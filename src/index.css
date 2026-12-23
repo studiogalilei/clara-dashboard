@@ -91,6 +91,18 @@
   --color-giallo-segno: #e6b800;
   --color-giallo-fondo: #fefbe5;
   --color-giallo-bordo: #efdc8a;
+  /* 23/12, Dre: «follow up e call conoscitiva sono dello stesso colore, mi confonde… smooth, bello e non scontato».
+     Nel Desk il colore dice UNA cosa: a che punto e' il lead, un colore per stato (src/desk/stati.ts). Il resto non lo usa:
+     le azioni sono navy, il viola (messaggio) e' solo «messaggio da mandare», il verde (ok) solo «fatto», i titoli navy. */
+  --color-messaggio: #7443c4; --color-messaggio-scuro: #5b32a0;
+  --color-s-chiamare: #f6c62f;
+  --color-s-norisposta: #ffdcc6;  --color-s-norisposta-t: #8a3607;  --color-s-norisposta-p: #e0692a;
+  --color-s-conoscitiva: #d5e3ff; --color-s-conoscitiva-t: #1c469d; --color-s-conoscitiva-p: #2f62d9;
+  --color-s-offerte: #fbd8e9;     --color-s-offerte-t: #8c1d58;     --color-s-offerte-p: #cc3e86;
+  --color-s-offerta: #c3ecea;     --color-s-offerta-t: #08575c;     --color-s-offerta-p: #0e8f96;
+  --color-s-seguito: #e3edb6;     --color-s-seguito-t: #485607;     --color-s-seguito-p: #8ca31a;
+  --color-s-vinto: #ccefd6;       --color-s-vinto-t: #14572e;       --color-s-vinto-p: #1e9a4f;
+  --color-s-perso: #e6dfda;       --color-s-perso-t: #4f3a32;       --color-s-perso-p: #7d5d51;
   --color-stop-testo: #5c1210;
   --color-stop-segno: #4a0e0b;
   --color-stop-fondo: #f7ecea;

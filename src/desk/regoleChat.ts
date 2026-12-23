@@ -7,6 +7,7 @@
 // - 10/12, al lead nuovo: chi siamo, l'ora di analisi gratuita (la CTA delle ads), un orario e il link del calendario.
 // Un tocco apre WhatsApp con il testo pronto. Quali sono partiti lo ricorda la tabella desk_chat (schema_v133).
 // Le stesse regole di orario stanno in supabase/functions/desk-avvisi/avvisi.ts (le notifiche): vanno cambiate insieme.
+import { aziendaVera } from './nomi'
 import type { Lead } from './datiLead'
 
 export const VIDEO_ANALISI = 'https://youtu.be/1h7-mwse7Gs'
@@ -103,13 +104,13 @@ export function testoVideo(l: Lead, call: Date, ora: Date): string {
 }
 export function testoPromemoria(l: Lead, call: Date, ora: Date): string {
   const g = giorno(call, ora)
-  const per = aziendaBreve(l.azienda) || 'voi'
+  const per = aziendaBreve(aziendaVera(l)) || 'voi'
   const fine = g === 'oggi' ? 'A più tardi.' : g === 'domani' ? 'A domani.' : 'A presto.'
   return `${saluto(ora, nomeDiBattesimo(l))}, le ricordo che ${g} alle ${hhmm(call)} le presento le due proposte per ${per}.\n\n${meet(l)}\n\n` +
     `Intanto le lascio la storia di Cristiano, ${settoreDi(l) ? 'un imprenditore' : 'un tour operator come voi'} che ha fatto questo percorso con noi: ${VIDEO_CRISTIANO}\n\n${IMPREVISTO} ${fine}`
 }
 export function testoUnOra(l: Lead, _call: Date, ora: Date): string {
-  const cosa = l.stato === 'Call offerta' ? `le presento le due proposte per ${aziendaBreve(l.azienda) || 'voi'}` : "ci vediamo per l'ora di analisi"
+  const cosa = l.stato === 'Call offerta' ? `le presento le due proposte per ${aziendaBreve(aziendaVera(l)) || 'voi'}` : "ci vediamo per l'ora di analisi"
   const link = l.link ? `Il link per collegarsi è questo: ${l.link}` : "Il link per collegarsi è nell'invito che le ho mandato per mail."
   return `${saluto(ora, nomeDiBattesimo(l))}, tra un'ora ${cosa}. ${link}\n\nA tra poco.`
 }

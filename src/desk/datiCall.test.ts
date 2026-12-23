@@ -53,12 +53,9 @@ describe('il calendario comanda', () => {
     expect(prossimoPasso(aggancia(lista, null, ORA)[2], false, ORA).manca).toBe(false)
   })
 
-  it('il codice PS arriva dalla cartella e si cerca anche scritto male', () => {
-    expect(a[2].codice).toBe('PS01')
-    expect(trova(a[2], 'ps1')).toBe(true)
-    expect(trova(a[2], '01')).toBe(true)
-    expect(trova(a[0], 'ps1')).toBe(false)
-    expect(trova(a[0], 'primo')).toBe(true)
+  it('si cerca per azienda o per nome', () => {
+    expect(trova(a[2], 'azienda terzo')).toBe(true)
+    expect(trova(a[0], 'terzo')).toBe(false)
   })
 
   it('le call di oggi e della settimana; quelle passate no', () => {

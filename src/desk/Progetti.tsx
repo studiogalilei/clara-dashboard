@@ -5,16 +5,15 @@ import { useRef, useState } from 'react'
 import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
-import { Codice } from './Squadra'
 import {
   STATI_PROGETTO, aggiungiVoce, cambiaStato, chi, leggiPersone, leggiProgetti, quandoBreve, salvaAccordo, spunta, togliVoce,
   type Persona, type Progetto, type StatoProgetto, type Voce,
 } from './datiProgetti'
 
 const TONO: Record<StatoProgetto, string> = {
-  'In partenza': 'bg-giallo-fondo text-giallo-testo border border-giallo-bordo',
-  'In corso': 'bg-noi-fondo text-noi-testo border border-noi-bordo',
-  'Consegnato': 'bg-ok-fondo text-ok-testo border border-ok-bordo',
+  'In partenza': 'bg-s-chiamare text-inchiostro',
+  'In corso': 'bg-s-conoscitiva text-s-conoscitiva-t',
+  'Consegnato': 'bg-s-vinto text-s-vinto-t',
 }
 const CAMPO = 'w-full rounded-[10px] border border-bordo bg-white px-3 py-2.5 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
 
@@ -33,7 +32,6 @@ function Carta({ p, apri, persone, team }: { p: Progetto; apri: () => void; pers
           {p.azienda && p.nome && p.nome !== p.azienda && <p className="truncate text-[14px] text-tenue">{p.nome}</p>}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <span className={`rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[p.stato]}`}>{p.stato}</span>
-            <Codice codice={p.codice} />
             {team && p.persone.length > 0 && <span className="text-[13px] font-semibold text-inchiostro">con {p.persone.map((e) => chi(e, persone)).join(', ')}</span>}
             {ultima && <span className="text-[13px] text-inchiostro">{chi(ultima.autore, persone)}, {quandoBreve(ultima.creato_il)}</span>}
           </div>
@@ -73,7 +71,7 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
   const cose = p.voci.filter((v) => v.tipo === 'cosa')
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
-    <Foglio titolo={p.azienda || p.nome} sotto={<>{p.azienda && p.nome !== p.azienda ? p.nome : ''}{p.codice ? `${p.azienda && p.nome !== p.azienda ? ' · ' : ''}${p.codice}` : ''}</>} chiudi={esci}>
+    <Foglio titolo={p.azienda || p.nome} sotto={p.azienda && p.nome !== p.azienda ? p.nome : undefined} chiudi={esci}>
       <div className="grid grid-cols-3 gap-2">
         {p.telefono && <a href={`tel:${p.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {p.email && <a href={`mailto:${p.email}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="mail" className="h-5 w-5" />Email</a>}
@@ -120,7 +118,7 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
       )}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const x = cosa; setCosa(''); void fai(() => aggiungiVoce(p.id, 'cosa', x)) }}>
         <input value={cosa} onChange={(e) => setCosa(e.target.value)} placeholder="Aggiungi una cosa da fare" className={`${CAMPO} min-h-11`} />
-        <button type="submit" disabled={!cosa.trim() || occupato} aria-label="Aggiungi" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-blu-scuro text-white hover:bg-navy disabled:opacity-50">
+        <button type="submit" disabled={!cosa.trim() || occupato} aria-label="Aggiungi" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-navy text-white hover:bg-navy-scuro disabled:opacity-50">
           <Icona nome="piu" className="h-5 w-5" />
         </button>
       </form>
@@ -129,7 +127,7 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
       <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={4} placeholder="Incolla qui la trascrizione di Granola o scrivi un appunto"
                 className={`${CAMPO} resize-y`} />
       <button type="button" disabled={!nota.trim() || occupato} onClick={() => { const x = nota; setNota(''); void fai(() => aggiungiVoce(p.id, 'nota', x), 'Nota salvata.') }}
-              className="mt-2 min-h-11 w-full rounded-[10px] bg-blu-scuro text-[15px] font-semibold text-white hover:bg-navy disabled:opacity-50">Salva la nota</button>
+              className="mt-2 min-h-11 w-full rounded-[10px] bg-navy text-[15px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva la nota</button>
       <ul className="mt-3 space-y-2.5">
         {note.map((v) => <Nota key={v.id} v={v} persone={persone} togli={() => { void fai(() => togliVoce(v), 'Nota tolta.') }} />)}
       </ul>

@@ -7,10 +7,11 @@ import { useAvviso, useDati } from '../ui/uso'
 import { apriWhatsapp, giorno, messaggi, type Messaggio } from './regoleChat'
 import { annullaInviato, leggiInviati, segnaInviato } from './datiChat'
 import { leggiLead, ricordata } from './datiLead'
+import { titoli } from './nomi'
 import { aggancia, leggiCalendario } from './datiCall'
 
 const hhmm = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-const nome = (m: Messaggio) => m.lead.nome || m.lead.azienda || m.lead.telefono
+const nome = (m: Messaggio) => titoli(m.lead).grande
 const diChi = (m: Messaggio) => (m.lead.chi && m.lead.chi !== 'Dre' ? `di ${m.lead.chi}` : '')
 
 function Quando({ m, ora }: { m: Messaggio; ora: Date }) {
@@ -19,13 +20,12 @@ function Quando({ m, ora }: { m: Messaggio; ora: Date }) {
 }
 
 function DaMandare({ m, ora, manda, copia }: { m: Messaggio; ora: Date; manda: (m: Messaggio) => void; copia: (m: Messaggio) => void }) {
-  const azienda = m.lead.azienda && m.lead.azienda !== m.lead.nome ? m.lead.azienda : ''
   return (
     <li className="carta px-4 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[16px] font-bold text-inchiostro">{nome(m)}</p>
-          <p className="truncate text-[13.5px] text-tenue">{[m.cosa, azienda, diChi(m)].filter(Boolean).join(', ')}</p>
+          <p className="truncate text-[13.5px] text-tenue">{[titoli(m.lead).sotto, m.cosa, diChi(m)].filter(Boolean).join(', ')}</p>
         </div>
         <Quando m={m} ora={ora} />
       </div>
@@ -33,7 +33,7 @@ function DaMandare({ m, ora, manda, copia }: { m: Messaggio; ora: Date; manda: (
       <div className="mt-3 flex gap-2">
         {m.lead.telefono ? (
           <a href={apriWhatsapp(m.lead.telefono, m.testo)} target="_blank" rel="noreferrer" onClick={() => manda(m)}
-             className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-ok-segno px-4 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-ok-testo">
+             className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-messaggio px-4 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-messaggio-scuro">
             <Icona nome="whatsapp" className="h-[19px] w-[19px]" /> Apri WhatsApp
           </a>
         ) : (
@@ -100,9 +100,9 @@ export default function Chat() {
           : (
             <>
               <section className="mb-7">
-                <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                  <span className="rounded-full bg-[#15803d] px-3 py-1 text-white">Da mandare</span>
-                  <span className="font-sans text-[14px] font-semibold text-tenue">{daMandare.length}</span>
+                <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
+                  <span>Da mandare</span>
+                  <span className="font-sans text-[14px] font-semibold text-inchiostro">{daMandare.length}</span>
                 </h2>
                 {daMandare.length
                   ? <ul className="space-y-3">{daMandare.map((m) => <DaMandare key={m.chiave} m={m} ora={ora} manda={manda} copia={(x) => { void copia(x) }} />)}</ul>
@@ -111,16 +111,16 @@ export default function Chat() {
 
               {inArrivo.length > 0 && (
                 <section className="mb-7">
-                  <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                    <span className="rounded-full bg-blu-scuro px-3 py-1 text-white">In arrivo</span>
-                    <span className="font-sans text-[14px] font-semibold text-tenue">{inArrivo.length}</span>
+                  <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
+                    <span>In arrivo</span>
+                    <span className="font-sans text-[14px] font-semibold text-inchiostro">{inArrivo.length}</span>
                   </h2>
                   <ul className="carta divide-y divide-bordo">
                     {inArrivo.map((m) => (
                       <li key={m.chiave} className="flex items-center justify-between gap-3 px-4 py-3">
                         <div className="min-w-0">
                           <p className="truncate text-[15px] font-bold text-inchiostro">{nome(m)}</p>
-                          <p className="truncate text-[13.5px] text-tenue">{[m.cosa, diChi(m)].filter(Boolean).join(', ')}</p>
+                          <p className="truncate text-[13.5px] text-tenue">{[titoli(m.lead).sotto, m.cosa, diChi(m)].filter(Boolean).join(', ')}</p>
                         </div>
                         <span className="shrink-0 text-right text-[13.5px] font-semibold text-inchiostro">
                           {giorno(m.da, ora) === 'oggi' ? 'Oggi' : giorno(m.da, ora) === 'domani' ? 'Domani' : giorno(m.da, ora)} {hhmm(m.da)}
@@ -133,9 +133,9 @@ export default function Chat() {
 
               {mandati.length > 0 && (
                 <section>
-                  <h2 className="mb-2.5 flex items-center gap-2 font-titolo text-[16px] font-bold">
-                    <span className="rounded-full bg-spento px-3 py-1 text-white">Mandati</span>
-                    <span className="font-sans text-[14px] font-semibold text-tenue">{mandati.length}</span>
+                  <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
+                    <span>Mandati</span>
+                    <span className="font-sans text-[14px] font-semibold text-inchiostro">{mandati.length}</span>
                   </h2>
                   <ul className="carta divide-y divide-bordo">
                     {mandati.map((m) => (

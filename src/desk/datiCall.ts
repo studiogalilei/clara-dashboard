@@ -7,6 +7,7 @@
 import { demo, supabase } from '../lib/supabase'
 import type { Lead } from './datiLead'
 import { giorno, propostaCall } from './regoleChat'
+import { titoli } from './nomi'
 import type { Prenotazione } from './datiPrenotazioni'
 
 export const DRE = 'dramane@studiogalilei.com'
@@ -149,16 +150,14 @@ export function prossimoPasso(l: LeadPiu, calPronto: boolean, ora = new Date()):
   return { testo: `Chiamare${quando}`, manca: false }
 }
 
-/** Ricerca per codice (PS03, ps3, 3) o per nome, azienda, mail, telefono. */
+/** Ricerca per nome, azienda, mail, telefono. */
 export function trova(l: LeadPiu, q: string): boolean {
   const t = q.trim().toLowerCase()
   if (!t) return true
-  const ps = t.match(/^(?:ps)?\s*0*(\d{1,3})$/)
-  if (ps && l.codice) return Number(l.codice.slice(2)) === Number(ps[1])
-  return [l.codice, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
+  return [titoli(l).grande, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
 }
 
-// ---------- le liste della vista (Squadra.tsx) ----------
+// ---------- le liste della vista ----------
 
 const fineOggi = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
 
