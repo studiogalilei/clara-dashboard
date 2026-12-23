@@ -12,7 +12,7 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, callSenzaLead, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, prossimaData, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, prossimaData, trova, type LeadPiu, type TipoCall } from './datiCall'
 import { PUNTO, TONO } from './stati'
 import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
@@ -753,41 +753,8 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     mostra({ testo: `${n.nome} è nel foglio.` })
   }, [setDati, mostra])
 
-  // 22/12, Dre: «desk, calendario e foglio in sintonia». Una call in calendario con un ospite che nel foglio non c'e'
-  // (prenotata da Cal.com, a mano o da un collega) diventa un lead da sola: si riconferma sul foglio fresco prima di
-  // scrivere, e ogni call si prova una volta sola per dispositivo; se due dispositivi la aggiungono insieme, il Desk
-  // segnala il doppione.
-  const senzaLead = callSenzaLead(cal ?? null, dati ?? [], ora)
-  const chiaviSenza = senzaLead.map((x) => x.call.id).join('|')
-  useEffect(() => {
-    if (!dati || !senzaLead.length) return
-    const PROVATE = 'desk-call-aggiunte-2' // -2: la prima versione segnava come provate anche le call fallite
-    let provate: string[] = []
-    try { provate = JSON.parse(localStorage.getItem(PROVATE) || '[]') } catch { /* niente */ }
-    const da = senzaLead.filter((x) => !provate.includes(x.call.id))
-    if (!da.length) return
-    try { localStorage.setItem(PROVATE, JSON.stringify([...provate, ...da.map((x) => x.call.id)].slice(-200))) } catch { /* niente */ }
-    void (async () => {
-      for (const x of da) {
-        try {
-          const fresco = await leggiLead()
-          if (fresco.some((l) => l.email.trim().toLowerCase() === x.email)) { setDati(fresco); continue }
-          // se ha prenotato dal sito, azienda e telefono li ha gia' lasciati
-          const p = prenotazioneDi(await leggiPrenotazioni().catch(() => []), x.email)
-          const dopo = await nuovoLead({ nome: x.nome, azienda: p?.azienda ?? '', telefono: p?.telefono ?? '', email: x.email, da_dove: 'Altro', note: `Arrivato dal calendario: ${x.call.titolo}` })
-          const nuovo = dopo.find((l) => l.email.trim().toLowerCase() === x.email)
-          if (!nuovo) throw new Error('il foglio non l’ha preso')
-          setDati(await aggiornaLead(nuovo.id, { stato: x.stato, chi: 'Dre' }))
-          mostra({ testo: `${x.nome} aveva una call in calendario: l’ho messo nel foglio.` })
-        } catch (e) {
-          // mai in silenzio: si dice, e alla prossima apertura si riprova
-          try { localStorage.setItem(PROVATE, JSON.stringify((JSON.parse(localStorage.getItem(PROVATE) || '[]') as string[]).filter((id) => id !== x.call.id))) } catch { /* niente */ }
-          mostra({ testo: `${x.nome} ha una call in calendario ma non sono riuscito a metterlo nel foglio: ${e instanceof Error ? e.message : 'errore'}.` })
-        }
-      }
-    })()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chiaviSenza, !!dati])
+  // 22/12, Dre: «desk, calendario e foglio in sintonia». Chi ha una call e nel foglio non c'e' diventa un lead da solo:
+  // dal 23/12 lo fa la funzione desk-calendario ogni 5 minuti, anche a Desk chiuso (prima solo a Desk aperto).
 
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)

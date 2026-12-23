@@ -5,16 +5,10 @@
 import { useEffect, useState } from 'react'
 import { supabase, demo } from '../lib/supabase'
 import { Icona } from '../ui/pezzi'
+import { iscrivi } from './iscrizione'
 
 // la chiave pubblica VAPID (pubblica davvero: quella privata sta solo nei segreti di Supabase)
 const VAPID = 'BO5EGNMcS94O-N3OLkmBd923j_zM93DUBRqxEkDZ7lTMw7u6_QGQZz8bDoBn_nt6gFj5oQiW0HHu96BZwvSB2Rs'
-
-function chiave(b64: string): Uint8Array<ArrayBuffer> {
-  const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'))
-  const out = new Uint8Array(new ArrayBuffer(s.length))
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i)
-  return out
-}
 
 type Stato = 'non-serve' | 'da-attivare' | 'home' | 'bloccate' | 'attive'
 
@@ -41,7 +35,7 @@ async function registrazione(): Promise<ServiceWorkerRegistration> {
   return r
 }
 
-async function salva(sub: PushSubscription): Promise<void> {
+async function salva({ sub, vecchio }: { sub: PushSubscription; vecchio?: string }): Promise<void> {
   const j = sub.toJSON()
   if (demo) { (window as unknown as { __iscrizione?: unknown }).__iscrizione = j; return }
   const { data: { user } } = await supabase.auth.getUser()
@@ -50,6 +44,8 @@ async function salva(sub: PushSubscription): Promise<void> {
     endpoint: j.endpoint, user_id: user.id, email: user.email.toLowerCase(), p256dh: j.keys?.p256dh, auth: j.keys?.auth,
   }, { onConflict: 'endpoint' })
   if (error) throw error
+  // l'indirizzo rifiutato non serve piu'
+  if (vecchio && vecchio !== j.endpoint) await supabase.from('desk_push').delete().eq('endpoint', vecchio)
 }
 
 export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
@@ -61,12 +57,12 @@ export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return
     if (Notification.permission === 'denied') { setStato('bloccate'); return }
     void registrazione().then(async (reg) => {
-      const sub = await reg.pushManager.getSubscription()
-      if (sub && Notification.permission === 'granted') {
-        // gia' attive: si risalva l'indirizzo (puo' cambiare) e il riquadro non si vede
-        try { await salva(sub) } catch { /* ci riprova la prossima volta */ }
-        setStato('attive')
-      } else setStato('da-attivare')
+      if (!await reg.pushManager.getSubscription() || Notification.permission !== 'granted') { setStato('da-attivare'); return }
+      // gia' attive: si risalva l'indirizzo (puo' cambiare) e il riquadro non si vede. Se l'iscrizione era quella del
+      // vecchio workspace si rifa' qui; se il telefono vuole un tocco, torna il riquadro con «Attiva»
+      const mia = await iscrivi(reg.pushManager, VAPID)
+      try { await salva(mia) } catch { /* ci riprova la prossima volta */ }
+      setStato('attive')
     }).catch(() => setStato('da-attivare'))
   }, [])
 
@@ -76,8 +72,7 @@ export default function Notifiche({ avvisa }: { avvisa: (t: string) => void }) {
       const permesso = await Notification.requestPermission()
       if (permesso !== 'granted') { setStato(permesso === 'denied' ? 'bloccate' : 'da-attivare'); return }
       const reg = await registrazione()
-      const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave(VAPID) })
-      await salva(sub)
+      await salva(await iscrivi(reg.pushManager, VAPID))
       setStato('attive')
       // la prova vera: il server manda subito una notifica a questo telefono
       if (!demo) {

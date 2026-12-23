@@ -43,6 +43,15 @@ function delTeam_(d) {
   return INTERNI.test(String(u.email || '')) && !!u.email_confirmed_at
 }
 
+// 23/12: il calendario si legge da solo ogni 5 minuti (funzione desk-calendario), e li' non c'e' una persona entrata. Porta un
+// biglietto: qui si chiede alla funzione stessa se e' suo. Vale una volta sola e per due minuti, e apre solo la lettura delle call.
+function biglietto_(d) {
+  if (!d || !/^[0-9a-f-]{36}$/.test(String(d.biglietto || ''))) return false
+  const r = UrlFetchApp.fetch(SUPABASE + '/functions/v1/desk-calendario', { method: 'post', contentType: 'application/json',
+    muteHttpExceptions: true, payload: JSON.stringify({ biglietto: String(d.biglietto) }) })
+  return r.getResponseCode() === 200 && JSON.parse(r.getContentText()).ok === true
+}
+
 function doGet() { return json_({ ok: false, perche: 'no' }) }
 
 // 22/12, Dre: «Imposta call» dal Desk. Scelgo il tipo, il giorno e l'ora, premo Imposta e al lead arriva l'invito
@@ -50,6 +59,7 @@ function doGet() { return json_({ ok: false, perche: 'no' }) }
 function doPost(e) {
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}')
+    if (d.azione === 'call' && biglietto_(d)) return json_({ ok: true, call: call_() })
     if (!delTeam_(d)) return json_({ ok: false, perche: 'no' })
     if (d.azione === 'imposta') return json_(imposta_(d))
     if (d.azione === 'leggi') return json_(leggi_())

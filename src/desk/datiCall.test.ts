@@ -1,7 +1,7 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
 import { aggancia, callDellaSettimana, linkFissaCall, prossimaData, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
-import { TIPI_CALL, callSenzaLead, nomeDaTitolo, testoInvito } from './datiCall'
+import { TIPI_CALL, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
 const ORA = new Date(2026, 11, 21, 17, 0)
@@ -87,41 +87,6 @@ describe('Imposta call', () => {
 })
 
 // 22/12: la call delle 16 con un ospite che nel foglio non c'era (prenotata fuori dal modulo) non si vedeva nel Desk
-describe('le call senza lead', () => {
-  const ora = new Date('2026-12-22T14:05:00+01:00')
-  const call = (id: string, email: string, inizio: string, titolo: string): Call => ({
-    id, inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo, link: '', apri: '',
-    ospiti: [{ email: 'dramane@studiogalilei.com', risposta: 'accepted' }, { email, risposta: 'needsAction' }], calendari: [], squadra: [],
-  })
-  const cal: DatiCal = { aggiornato: '', prospect: [], call: [
-    call('1', 'nel.foglio@esempio.it', '2026-12-22T15:00:00+01:00', 'Studio Galilei - Luca Esempio - prima ora di allineamento'),
-    call('2', 'nuovo@esempio.it', '2026-12-22T16:00:00+01:00', "Salvo Esempio' e Studio Galilei, call conoscitiva"),
-    call('3', 'fornitore@esempio.it', '2026-12-22T18:00:00+01:00', 'Pranzo con il fornitore'),
-    call('4', 'stamattina@esempio.it', '2026-12-22T09:00:00+01:00', 'Mattina Esempio e Studio Galilei, call conoscitiva'),
-    call('5', 'ieri@esempio.it', '2026-12-21T09:00:00+01:00', 'Ieri Esempio e Studio Galilei, call conoscitiva'),
-  ] }
-  it('trova le call di lavoro di oggi (anche finite) e dei prossimi giorni, con un esterno che nel foglio non c\'e\'', () => {
-    const r = callSenzaLead(cal, [{ email: 'Nel.Foglio@esempio.it' }], ora)
-    expect(r.map((x) => [x.email, x.nome, x.stato])).toEqual([['nuovo@esempio.it', "Salvo Esempio'", 'Call conoscitiva'], ['stamattina@esempio.it', 'Mattina Esempio', 'Call conoscitiva']])
-  })
-  it('il nome dal titolo, se no dalla mail', () => {
-    expect(nomeDaTitolo('Studio Galilei - Luca Esempio - prima ora di allineamento', 'x@y.it')).toBe('Luca Esempio')
-    expect(nomeDaTitolo('Call', 'mario.esempio85@gmail.com')).toBe('mario esempio')
-  })
-  // 23/12: chi prenota da solo (Cal.com o pagina di Google) arriva con questi titoli
-  it('le prenotazioni online diventano lead; il team e le altre riunioni no', () => {
-    const g = '2026-12-23T11:00:00+01:00'
-    const c: DatiCal = { aggiornato: '', prospect: [], call: [
-      call('a', 'cal@esempio.it', g, 'Prima ora di analisi between Dramane yigo and Anna Esempio'),
-      call('b', 'google@esempio.it', g, 'StudioGalilei - Chiamata conoscitiva  (Bruno Esempio)'),
-      call('c', 'personale@esempio.it', g, 'StudioGalilei - Chiamata conoscitiva  (Carlo Durigon)'),
-      call('d', 'cliente@esempio.it', g, 'Chiamata tecnica StudioGalilei - Esempio'),
-      call('e', 'altro@esempio.it', g, '45 Min with Carlo | Performance Marketing'),
-    ] }
-    expect(callSenzaLead(c, [], ora).map((x) => [x.email, x.nome])).toEqual([['cal@esempio.it', 'Anna Esempio'], ['google@esempio.it', 'Bruno Esempio']])
-  })
-})
-
 // 22/12, Dre: «quel coso li' lo usavo per segnarmi quando chiamare». Il calendario copriva il suo promemoria
 describe('il promemoria di Dre e la call sono due cose', () => {
   const ora = new Date(2026, 11, 22, 18)

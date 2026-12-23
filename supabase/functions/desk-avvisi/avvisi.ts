@@ -7,7 +7,7 @@
 // Un lead nuovo ha la Data uguale all'arrivo; finche' nessuno la tocca non arrivano «Chiama» ne' «Com'è andata?».
 // «Aggiornata» = la Data e' cambiata: quando Dre segna com'e' andata, la Data va avanti e l'avviso non e' piu' dovuto.
 
-export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null; email?: string }
+export interface LeadFoglio { id: string; nome: string; azienda: string; stato: string; data: string | null; chi: string; arrivato?: string | null; email?: string; sito?: string }
 export interface Avviso { chiave: string; chi: string; titolo: string; testo: string; chat?: string; url?: string }
 
 // 22/12, Dre: «diversi colori, in base all'urgenza, cosi' col tempo collego il colore al tipo di cosa da fare».
@@ -19,6 +19,7 @@ export const COLORE = {
   offerte: "🟡", // le offerte scadono
   nuovo: "🟢", // e' entrato un lead
   comeAndata: "🔵", // aggiorna il lead, con calma
+  cambiata: "⚪", // una call spostata o annullata
 };
 
 // 22/12: la data del foglio e' di Dre (quando si e' segnato di risentire il lead), l'ora della call sta in calendario.
@@ -85,6 +86,44 @@ export function nomeDiBattesimo(l: { nome: string; azienda: string; email?: stri
   if (m && POSTA_PERSONALE.test((l.email || "").toLowerCase()) && !NON_NOMI.has(m[1])) return maiuscola(m[1]);
   return "";
 }
+// AZIENDA O PERSONA? (23/12, Dre: «cosi' io so sempre qual e' il nome dell'azienda»). Nel modulo tanti scrivono come azienda
+// il proprio nome: quella non si mostra. La regola sta solo qui, la usa anche il Desk (src/desk/nomi.ts).
+export const parole = (t: string) => (t || "").toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter(Boolean);
+const DITTA = /tour|viagg|travel|trip|bus|servi|driver|event|agen|group|s\.?r\.?l|s\.?a\.?s|s\.?p\.?a/i;
+export function ePersona(l: { nome: string; azienda: string; email?: string; sito?: string }): boolean {
+  const a = parole(l.azienda);
+  const n = parole(l.nome);
+  // nome e cognome ripetuti: «Mario Rossi Rossi» + «Mario Rossi». «Esempio Tour» dentro al nome resta un'azienda
+  if (a.length === 2 && n.length > 2 && a.every((p) => n.includes(p)) && !DITTA.test(l.azienda)) return true;
+  if (a.length !== 1) return false;
+  if (n.length > 1 && n.includes(a[0])) return true;
+  // nome e cognome divisi nei due campi: «Rossi» + «Mario» con la mail rossimario@…
+  const mail = (l.email || "").toLowerCase();
+  const casella = mail.split("@")[0];
+  if (n.length === 1 && n[0] !== a[0] && casella.includes(a[0]) && casella.includes(n[0])) return true;
+  // una parola sola che non c'entra col sito dell'azienda: «Rossi» + «Lucia», info@esempioviaggi.it
+  const sito = (l.sito || "").trim().toLowerCase() || (POSTA_PERSONALE.test(mail) || /studiogalilei/.test(mail) ? "" : mail.split("@")[1] ?? "");
+  return n.length === 1 && n[0] !== a[0] && !!sito && !sito.includes(a[0]);
+}
+/** Il nome dell'azienda del modulo, vuoto se e' il nome della persona. */
+export const azienda = (l: { nome: string; azienda: string; email?: string; sito?: string }) => ePersona(l) ? "" : (l.azienda || "").trim();
+/** Come si chiama in un titolo: l'azienda se c'e', se no la persona. */
+export const titolo = (l: { nome: string; azienda: string; email?: string; sito?: string }) => azienda(l) || (l.nome || "").trim() || "un lead";
+
+// prenotata, spostata, annullata (tabella desk_novita, la riempie desk-calendario)
+export interface Novita { chiave: string; tipo: string; lead: string; nome: string; testo: string }
+const DETTO: Record<string, string> = { prenotata: `${COLORE.nuovo} Call prenotata`, spostata: `${COLORE.cambiata} Call spostata`, annullata: `${COLORE.cambiata} Call annullata` };
+export function avvisoNovita(n: Novita, lead: LeadFoglio[]): Avviso {
+  const base = { chiave: `cal|${n.chiave}`, url: "/desk#/d/lead" };
+  if (!DETTO[n.tipo]) return { ...base, chi: "Dre", titolo: `${COLORE.cambiata} Controlla il calendario`, testo: n.testo };
+  const l = lead.find((x) => x.id === n.lead);
+  const chi = (l?.chi || "").trim() || "Dre";
+  const persona = (l?.nome || n.nome).trim();
+  const t = l ? titolo(l) : persona || "un ospite";
+  const testo = n.testo.charAt(0).toUpperCase() + n.testo.slice(1);
+  return { ...base, chi, titolo: `${DETTO[n.tipo]}: ${t}`, testo: persona && persona !== t ? `${persona}. ${testo}` : testo };
+}
+
 export function chiamalo(l: LeadFoglio): string {
   return nomeDiBattesimo(l) || (l.azienda || "").trim().replace(/\s+di\s+.*$/i, "").trim() || (l.nome || "").trim() || "il lead";
 }
@@ -117,7 +156,7 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
     if (isNaN(t.getTime())) continue;
     const chi = (l.chi || "").trim() || "Dre";
     const nome = chiamalo(l);
-    const dove = (l.azienda || "").trim();
+    const dove = azienda(l);
     const base = `${l.id}|${t.toISOString()}`;
     const arrivo = l.arrivato ? new Date(l.arrivato).getTime() : NaN;
     if (l.stato === "Da chiamare" && Math.abs(t.getTime() - arrivo) < MINUTO) {
@@ -125,8 +164,8 @@ export function avvisiDovuti(lead: LeadFoglio[], adesso: Date): Avviso[] {
       if (passato >= 0 && passato < FINESTRA) {
         const chiP = (l.nome || "").trim();
         // l'azienda si dice solo se aggiunge qualcosa al nome («Marco rossi», azienda «Marco»: niente)
-        const azienda = dove && !chiP.toLowerCase().includes(dove.toLowerCase()) ? `${dove}. ` : "";
-        out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `${COLORE.nuovo} Nuovo lead: ${chiP || nome}`, testo: `${azienda}Da chiamare.` });
+        const ditta = dove && !chiP.toLowerCase().includes(dove.toLowerCase()) ? `${dove}. ` : "";
+        out.push({ chiave: `${l.id}|nuovo`, chi, titolo: `${COLORE.nuovo} Nuovo lead: ${chiP || nome}`, testo: `${ditta}Da chiamare.` });
       }
       continue;
     }

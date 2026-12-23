@@ -7,7 +7,7 @@
 // segreti: TOURIS_SHEET_URL (gia' c'e'); le chiavi VAPID stanno nella tabella desk_segreti (solo il servizio la legge)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
-import { avvisiDovuti, type CallCal, type LeadFoglio, separa } from "./avvisi.ts";
+import { type Avviso, avvisiDovuti, avvisoNovita, type CallCal, COLORE, type LeadFoglio, type Novita, separa } from "./avvisi.ts";
 
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
 const CORS = {
@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   if (!d.ok) return rispondi({ ok: false, perche: "il foglio non risponde" }, 502);
 
   // l'ora vera delle call (se la lettura fallisce si va avanti col foglio)
-  const { data: cal, error: senzaCal } = await db.from("desk_calendario").select("call").eq("id", 1).maybeSingle();
+  const { data: cal, error: senzaCal } = await db.from("desk_calendario").select("call, letto_il").eq("id", 1).maybeSingle();
   if (senzaCal) console.error("desk_calendario", senzaCal.message);
   const adesso = new Date();
   const tuttiDovuti = avvisiDovuti(separa(d.lead as LeadFoglio[], (cal?.call ?? []) as CallCal[], adesso), adesso);
@@ -69,7 +69,15 @@ Deno.serve(async (req) => {
   const chat = tuttiDovuti.map((a) => a.chat).filter(Boolean) as string[];
   const { data: giaMandati } = chat.length ? await db.from("desk_chat").select("chiave").in("chiave", chat) : { data: [] };
   const fatti = new Set((giaMandati ?? []).map((r: { chiave: string }) => r.chiave));
-  const dovuti = tuttiDovuti.filter((a) => !a.chat || !fatti.has(a.chat));
+  const dovuti: Avviso[] = tuttiDovuti.filter((a) => !a.chat || !fatti.has(a.chat));
+  // 23/12: le call prenotate, spostate o annullate, viste da desk-calendario (oltre le 12 ore non sono piu' novita')
+  const { data: novita } = await db.from("desk_novita").select("chiave, tipo, lead, nome, testo").is("mandata_il", null).gt("creato", new Date(adesso.getTime() - 12 * 3_600_000).toISOString());
+  const daSegnare = new Map((novita ?? []).map((n: Novita) => [`cal|${n.chiave}`, n.chiave]));
+  dovuti.push(...(novita ?? []).map((n: Novita) => avvisoNovita(n, d.lead as LeadFoglio[])));
+  // una cosa ferma deve avvisare: se il calendario non si legge da un'ora, una notifica al giorno
+  if (cal?.letto_il && adesso.getTime() - new Date(cal.letto_il).getTime() > 3_600_000) {
+    dovuti.push({ chiave: `cal-fermo|${adesso.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })}`, chi: "Dre", titolo: `${COLORE.cambiata} Il calendario non si legge`, testo: "Da un'ora il Desk non vede le nuove prenotazioni. Guarda Google Calendar e avvisa Achille.", url: "/desk#/d/lead" });
+  }
   let mandati = 0;
   for (const a of dovuti) {
     // a chi va: chi e' segnato in desk_persone riceve i suoi lead; i lead di Dre vanno a tutti gli altri telefoni
@@ -86,6 +94,7 @@ Deno.serve(async (req) => {
     // prima si segna, poi si manda: se due giri si sovrappongono, solo uno vince la riga
     const { data: nuova } = await db.from("desk_avvisi").upsert({ chiave: a.chiave }, { onConflict: "chiave", ignoreDuplicates: true }).select("chiave");
     if (!nuova?.length) continue;
+    if (daSegnare.has(a.chiave)) await db.from("desk_novita").update({ mandata_il: new Date().toISOString() }).eq("chiave", daSegnare.get(a.chiave)!);
     for (const t of telefoni) if (await manda(db, t, { titolo: a.titolo, testo: a.testo, tag: a.chiave, url: a.url })) mandati++;
   }
   // la memoria degli avvisi oltre i 120 giorni non serve (il video si ricorda finche' la call e' lontana)
