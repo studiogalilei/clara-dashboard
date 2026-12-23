@@ -2,7 +2,7 @@
 // gestibile li' da telefono in easy». Il foglio «Lead Touris» resta la fonte (lo usano anche Carlo e Giacomo):
 // qui si vede chi c'e' da sentire, in ordine di tempo, e si chiama o si scrive con un tocco. La scheda cambia
 // stato, data, chi lo segue e la nota, e il foglio si aggiorna e si riordina da solo.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -10,6 +10,7 @@ import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
+import PostIt from './PostIt'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
 import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, calendarioRicordato, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
@@ -490,14 +491,13 @@ function DalSito({ l }: { l: LeadPiu }) {
 }
 
 // 23/12, Dre: «la parte delle note piu' in alto, sul telefono devo andare giu'; una cosa che possa aprire e scrivere veloce».
-// Sta subito sotto il nome. Ferma e' bassa (una nota lunga non spinge giu' il resto), toccandola si allarga e resta
+// Sta subito sotto il nome. Ferma mostra cinque righe e mezza (si capisce che continua: una nota lunga non spinge giu' il resto), toccandola si allarga e resta
 // aperta: se si richiudesse, il tasto che Dre sta per toccare gli scapperebbe da sotto il dito.
 function NotaVeloce({ nota, salva, daSalvare }: { nota: string; salva: (v: string) => void; daSalvare: React.RefObject<string | null> }) {
   const [bozza, setBozza] = useState<string | null>(null)
   const [aperta, setAperta] = useState(false)
   const t = useRef(0)
   const prima = useRef(nota) // la nota del foglio prima dell'ultimo salvataggio
-  const area = useRef<HTMLTextAreaElement>(null)
   const testo = bozza ?? nota
   const metti = (v: string | null) => { daSalvare.current = v; setBozza(v) }
   const ora = () => { window.clearTimeout(t.current); const v = daSalvare.current; if (v === null) return; daSalvare.current = null; if (v !== nota) { prima.current = nota; salva(v) } }
@@ -515,17 +515,10 @@ function NotaVeloce({ nota, salva, daSalvare }: { nota: string; salva: (v: strin
     document.addEventListener('visibilitychange', via)
     return () => document.removeEventListener('visibilitychange', via)
   })
-  useLayoutEffect(() => {
-    const a = area.current
-    if (!a) return
-    a.style.height = 'auto'
-    a.style.height = `${Math.min(Math.max(a.scrollHeight + 2, aperta ? 132 : 50), aperta ? Math.max(window.innerHeight * 0.4, 132) : 102)}px`
-  }, [testo, aperta])
   return (
-    <section aria-label="Nota" className="mb-4">
-      <textarea ref={area} value={testo} onChange={(e) => scrivi(e.target.value)} onFocus={() => setAperta(true)} onBlur={ora} rows={1} aria-label="Nota"
-                placeholder="Scrivi una nota, si salva da sola"
-                className="block w-full resize-none rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-3 text-[16px] leading-relaxed text-inchiostro placeholder:text-tenue focus:border-giallo-segno focus:outline-none" />
+    <section aria-label="Nota">
+      <PostIt valore={testo} cambia={scrivi} etichetta="Nota" invito="Scrivi una nota, si salva da sola"
+              fuoco={() => setAperta(true)} via={ora} alta={aperta ? window.innerHeight * 0.4 : 112} />
     </section>
   )
 }

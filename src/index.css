@@ -91,6 +91,11 @@
   --color-giallo-segno: #e6b800;
   --color-giallo-fondo: #fefbe5;
   --color-giallo-bordo: #efdc8a;
+  /* il post-it delle note (23/12) */
+  --color-postit: #fff1a3;
+  --color-postit-piega: #f0d765;
+  --color-postit-segno: #d9b500;
+  --color-postit-testo: #6b5b14;
   /* 23/12, Dre: «follow up e call conoscitiva sono dello stesso colore, mi confonde… smooth, bello e non scontato».
      Nel Desk il colore dice UNA cosa: a che punto e' il lead, un colore per stato (src/desk/stati.ts). Il resto non lo usa:
      le azioni sono navy, il viola (messaggio) e' solo «messaggio da mandare», il verde (ok) solo «fatto», i titoli navy. */

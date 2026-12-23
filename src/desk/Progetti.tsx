@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { Carico, Errore, Icona, Vuoto } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
+import PostIt from './PostIt'
 import {
   STATI_PROGETTO, aggiungiVoce, cambiaStato, chi, leggiPersone, leggiProgetti, quandoBreve, salvaAccordo, spunta, togliVoce,
   type Persona, type Progetto, type StatoProgetto, type Voce,
@@ -51,6 +52,7 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
   const [nota, setNota] = useState('')
   const [cosa, setCosa] = useState('')
   const [occupato, setOccupato] = useState(false)
+  const [tutteNote, setTutteNote] = useState(false)
   const t = useRef(0)
   const fai = async (f: () => Promise<void>, detto?: string) => {
     setOccupato(true)
@@ -62,7 +64,24 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
     window.clearTimeout(t.current)
     t.current = window.setTimeout(() => { void fai(() => salvaAccordo(p.id, v, io)) }, 1200)
   }
-  const esci = () => {
+  // il testo si toglie dal post-it solo quando e' davvero salvato
+  const salvaNota = async (): Promise<boolean> => {
+    setOccupato(true)
+    try {
+      await aggiungiVoce(p.id, 'nota', nota)
+      setNota('')
+      avvisa('Nota salvata.')
+      await ricarica()
+      return true
+    } catch (e) {
+      avvisa(e instanceof Error ? e.message : 'Non ho salvato la nota.')
+      return false
+    } finally { setOccupato(false) }
+  }
+  const esci = async () => {
+    if (occupato) return
+    // chiudendo, la nota scritta si salva da sola come nella scheda del lead. Se non riesce si resta qui, col testo
+    if (nota.trim() && !await salvaNota()) return
     window.clearTimeout(t.current)
     if (accordo !== p.accordo) void salvaAccordo(p.id, accordo, io).then(ricarica).catch(() => avvisa('Non ho salvato l’accordo.'))
     chiudi()
@@ -71,7 +90,22 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
   const cose = p.voci.filter((v) => v.tipo === 'cosa')
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
-    <Foglio titolo={p.azienda || p.nome} sotto={p.azienda && p.nome !== p.azienda ? p.nome : undefined} chiudi={esci}>
+    <Foglio titolo={p.azienda || p.nome} sotto={p.azienda && p.nome !== p.azienda ? p.nome : undefined} chiudi={() => { void esci() }}>
+      {/* 23/12, Dre: le note in alto anche qui, con lo stesso post-it della scheda del lead */}
+      <section aria-label="Note" className="mb-5">
+        <PostIt valore={nota} cambia={setNota} etichetta="Nuova nota" invito="Scrivi una nota o incolla la trascrizione di Granola" alta={window.innerHeight * 0.35}>
+          {nota.trim() && (
+            <button type="button" disabled={occupato} onClick={() => { void salvaNota() }}
+                    className="min-h-11 rounded-[10px] bg-navy px-4 text-[14px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva la nota</button>
+          )}
+        </PostIt>
+        {note.length > 0 && (
+          <ul className="space-y-2">
+            {(tutteNote ? note : note.slice(0, 2)).map((v) => <Nota key={v.id} v={v} persone={persone} togli={() => { void fai(() => togliVoce(v), 'Nota tolta.') }} />)}
+          </ul>
+        )}
+        {note.length > 2 && <button type="button" onClick={() => setTutteNote(!tutteNote)} className="mt-1 inline-flex min-h-11 items-center text-[14px] font-semibold text-blu-scuro hover:underline">{tutteNote ? 'Mostra meno' : `Vedi tutte le ${note.length} note`}</button>}
+      </section>
       <div className="grid grid-cols-3 gap-2">
         {p.telefono && <a href={`tel:${p.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {p.email && <a href={`mailto:${p.email}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="mail" className="h-5 w-5" />Email</a>}
@@ -122,16 +156,6 @@ function Scheda({ p, io, persone, chiudi, ricarica, avvisa }: { p: Progetto; io:
           <Icona nome="piu" className="h-5 w-5" />
         </button>
       </form>
-
-      <Titolo>Note</Titolo>
-      <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={4} placeholder="Incolla qui la trascrizione di Granola o scrivi un appunto"
-                className={`${CAMPO} resize-y`} />
-      <button type="button" disabled={!nota.trim() || occupato} onClick={() => { const x = nota; setNota(''); void fai(() => aggiungiVoce(p.id, 'nota', x), 'Nota salvata.') }}
-              className="mt-2 min-h-11 w-full rounded-[10px] bg-navy text-[15px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva la nota</button>
-      <ul className="mt-3 space-y-2.5">
-        {note.map((v) => <Nota key={v.id} v={v} persone={persone} togli={() => { void fai(() => togliVoce(v), 'Nota tolta.') }} />)}
-      </ul>
-      {!note.length && <p className="mt-2 text-[14px] text-inchiostro">Ancora nessuna nota.</p>}
     </Foglio>
   )
 }
@@ -152,14 +176,14 @@ function Cosa({ v, cambia, togli }: { v: Voce; cambia: (f: boolean) => void; tog
 
 function Nota({ v, persone, togli }: { v: Voce; persone: Persona[]; togli: () => void }) {
   const [tutta, setTutta] = useState(false)
-  const lunga = v.testo.length > 420
+  const lunga = v.testo.length > 240
   return (
-    <li className="rounded-[10px] bg-velo px-3 py-2.5">
+    <li className="rounded-[4px] bg-giallo-fondo px-3 py-2.5 ring-1 ring-giallo-bordo">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="text-[13px] font-semibold text-inchiostro">{chi(v.autore, persone)}, {quandoBreve(v.creato_il)}</span>
         <button type="button" onClick={togli} className="text-[13px] font-semibold text-inchiostro underline-offset-2 hover:underline">Togli</button>
       </div>
-      <p className="whitespace-pre-wrap break-words text-[15px] text-inchiostro">{lunga && !tutta ? v.testo.slice(0, 420) + '…' : v.testo}</p>
+      <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.5] text-inchiostro">{lunga && !tutta ? v.testo.slice(0, 240) + '…' : v.testo}</p>
       {lunga && <button type="button" onClick={() => setTutta(!tutta)} className="mt-1 text-[14px] font-semibold text-blu-scuro">{tutta ? 'Mostra meno' : 'Leggi tutta'}</button>}
     </li>
   )
