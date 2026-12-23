@@ -61,7 +61,7 @@ function doPost(e) {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}')
     if (d.azione === 'call' && biglietto_(d)) return json_({ ok: true, call: call_() })
     if (!delTeam_(d)) return json_({ ok: false, perche: 'no' })
-    if (d.azione === 'imposta') return json_(imposta_(d))
+    if (d.azione === 'imposta') return json_(fissa_(d))
     if (d.azione === 'sposta') return json_(sposta_(d))
     if (d.azione === 'annulla') return json_(annulla_(d))
     if (d.azione === 'leggi') return json_(leggi_())
@@ -74,6 +74,22 @@ const TIPI = {
   proposta: { titolo: 'Presentazione proposta', minuti: 60 },
   allineamento: { titolo: 'Call di allineamento', minuti: 30 },
   firma: { titolo: 'Firma contratto', minuti: 30 },
+}
+
+/** Una call sola per lead. Il Desk nasconde gia' il tasto, ma il calendario che ha a schermo puo' essere vecchio: il lead puo'
+ *  aver prenotato online un minuto fa. Qui si guarda quello vero, subito prima di mandare l'invito (23/12, i due inviti). */
+function giaFissata_(email) {
+  const adesso = new Date()
+  return (Calendar.Events.list('primary', { timeMin: adesso.toISOString(), timeMax: new Date(adesso.getTime() + GIORNI_AVANTI * 86400000).toISOString(),
+    singleEvents: true, orderBy: 'startTime', maxResults: 2500 }).items || []).filter(function (ev) {
+    return ev.status !== 'cancelled' && ev.start && ev.start.dateTime && new Date(ev.start.dateTime) > adesso &&
+      (ev.attendees || []).some(function (x) { return String(x.email || '').toLowerCase() === email })
+  })[0]
+}
+function fissa_(d) {
+  const gia = giaFissata_(String(d.email || '').trim().toLowerCase())
+  if (gia) return { ok: false, perche: 'Ha già una call il ' + Utilities.formatDate(new Date(gia.start.dateTime), 'Europe/Rome', 'd/M \'alle\' HH:mm') + '. Ricarica il Desk e sposta quella: non ho mandato niente.' }
+  return imposta_(d)
 }
 
 function imposta_(d) {
