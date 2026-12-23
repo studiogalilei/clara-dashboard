@@ -17,6 +17,7 @@ import { Codice } from './Squadra'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
 import { doppioniDi, eDoppione, leggiInfo, leggiScheda, linkGranolaTutti, salvaInfo, sitoDi, testoScheda, type Voce } from './datiInfo'
+import { leggiPrenotazioni, prenotazioneDi } from './datiPrenotazioni'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
@@ -110,6 +111,9 @@ function Gesti({ l }: { l: LeadPiu }) {
   )
 }
 
+/** Ha scelto l'orario da solo: lo dice il foglio («Call dal calendario») o la prenotazione arrivata dal sito. */
+const haPrenotato = (l: LeadPiu) => l.calendario || !!l.prenotazione
+
 function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, preso }: {
   l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string
   /** il promemoria da mandare adesso: un tasto viola sotto il nome */
@@ -137,6 +141,7 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Pillola stato={l.stato} />
             <Codice codice={l.codice} />
+            {haPrenotato(l) && inCall(l) && <span className="inline-flex shrink-0 items-center rounded-md bg-blu-scuro px-2 py-0.5 text-[12.5px] font-semibold text-white">Prenotata online</span>}
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
             {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
@@ -444,6 +449,37 @@ function Doppioni({ l, altri, togli, apri }: { l: LeadPiu; altri: LeadPiu[]; tog
   )
 }
 
+// 23/12, Dre: «ha prenotato una call dal sito lasciando le info e tutto: collegamelo in modo che abbia le informazioni li'».
+// Subito sotto la scheda cliente: che ha prenotato lui, e quello che ha scritto e toccato sul sito.
+function DalSito({ l }: { l: LeadPiu }) {
+  if (!haPrenotato(l)) return null
+  const p = l.prenotazione
+  const righe: Array<[string, string]> = [
+    ...(l.problema ? [['Dal modulo', l.problema] as [string, string]] : []),
+    ...(l.partenze ? [['Partenze in alta stagione', l.partenze] as [string, string]] : []),
+    ...(p?.risposte ?? []).map((v): [string, string] => [v.etichetta, v.valore]),
+  ]
+  return (
+    <section aria-label="Prenotata online" className="mb-4 overflow-hidden rounded-[12px] border border-blu-scuro">
+      <div className="bg-blu-scuro px-3 py-2 text-white">
+        <h3 className="text-[14px] font-bold">Call prenotata online</h3>
+        {l.call && <p className="text-[13.5px]">{giornoOra(l.call.inizio)}</p>}
+      </div>
+      {righe.length > 0 && (
+        <dl className="divide-y divide-bordo text-[14.5px]">
+          {righe.map(([k, v]) => (
+            <div key={k} className="grid grid-cols-[130px_1fr] gap-2 px-3 py-2">
+              <dt className="text-[13px] text-tenue">{k}</dt>
+              <dd className="min-w-0 break-words font-semibold text-inchiostro">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {!p?.risposte.length && <p className={`px-3 py-2 text-[13.5px] text-inchiostro ${righe.length ? 'border-t border-bordo' : ''}`}>Nessuna risposta alle domande veloci: chiedile in call.</p>}
+    </section>
+  )
+}
+
 function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
   const [nota, setNota] = useState(l.note)
   const t = useRef(0)
@@ -461,6 +497,7 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
     <Foglio titolo={l.nome || l.telefono} sotto={sotto} chiudi={esci}>
       <Doppioni l={l} altri={altri} togli={(c) => { salva(c); chiudi() }} apri={apri} />
       <SchedaCliente l={l} />
+      <DalSito l={l} />
       <div className="grid grid-cols-3 gap-2">
         {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-ok-segno text-white hover:bg-ok-testo`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
@@ -564,8 +601,9 @@ function Scheda({ l, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPi
         <Sezione titolo="Dal modulo">
           <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
             {[
-              ['Cosa gli fa perdere tempo', l.problema],
-              ['Partenze in alta stagione', l.partenze],
+              // chi ha prenotato da solo li ha gia' in alto (DalSito)
+              ['Cosa gli fa perdere tempo', haPrenotato(l) ? '' : l.problema],
+              ['Partenze in alta stagione', haPrenotato(l) ? '' : l.partenze],
               ['Telefono', l.telefono],
               ['Email', l.email],
               ['Da dove', l.da_dove],
@@ -675,6 +713,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const prima = useMemo(() => ricordata(), [])
   const { dati, setDati, errore, caricando, rifai } = useDati(leggiLead)
   const calendario = useDati(leggiCalendario)
+  const prenotazioni = useDati(leggiPrenotazioni)
   const { mostra, vista: avviso } = useAvviso()
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
@@ -713,6 +752,7 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
   // i doppioni tolti (Perso, nota «Doppione di …») non si vedono piu'
   const tutti: LeadPiu[] = aggancia((dati ?? prima ?? []).filter((l) => !eDoppione(l)), cal, ora)
+    .map((l) => ({ ...l, prenotazione: prenotazioneDi(prenotazioni.dati, l.email) }))
   const lead = tutti.find((l) => l.id === aperto) ?? null
 
   // si cambia subito sullo schermo, il foglio arriva dopo con la lista vera
@@ -752,7 +792,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
         try {
           const fresco = await leggiLead()
           if (fresco.some((l) => l.email.trim().toLowerCase() === x.email)) { setDati(fresco); continue }
-          const dopo = await nuovoLead({ nome: x.nome, azienda: '', telefono: '', email: x.email, da_dove: 'Altro', note: `Arrivato dal calendario: ${x.call.titolo}` })
+          // se ha prenotato dal sito, azienda e telefono li ha gia' lasciati
+          const p = prenotazioneDi(await leggiPrenotazioni().catch(() => []), x.email)
+          const dopo = await nuovoLead({ nome: x.nome, azienda: p?.azienda ?? '', telefono: p?.telefono ?? '', email: x.email, da_dove: 'Altro', note: `Arrivato dal calendario: ${x.call.titolo}` })
           const nuovo = dopo.find((l) => l.email.trim().toLowerCase() === x.email)
           if (!nuovo) throw new Error('il foglio non l’ha preso')
           setDati(await aggiornaLead(nuovo.id, { stato: x.stato, chi: 'Dre' }))

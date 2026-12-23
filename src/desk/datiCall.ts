@@ -7,6 +7,7 @@
 import { demo, supabase } from '../lib/supabase'
 import type { Lead } from './datiLead'
 import { giorno, propostaCall } from './regoleChat'
+import type { Prenotazione } from './datiPrenotazioni'
 
 export const DRE = 'dramane@studiogalilei.com'
 
@@ -39,6 +40,8 @@ export interface LeadPiu extends Lead {
   dataFoglio?: string
   /** chi e' in uno stato di call: quando Dre si e' segnato di risentirlo, se e' un orario diverso dalla call */
   richiamo?: string
+  /** ha prenotato dal sito: con le risposte alle domande veloci (datiPrenotazioni.ts) */
+  prenotazione?: Prenotazione
 }
 
 const CACHE = 'desk-calendario'
@@ -285,12 +288,18 @@ export async function impostaCall(l: LeadPiu, tipo: TipoCall, inizio: Date): Pro
 // trovano le call di oggi (anche finite: il lead serve per il seguito) e dei prossimi 7 giorni con un ospite esterno che nel foglio non c'e'; il Desk le aggiunge.
 export interface CallSenzaLead { call: Call; email: string; nome: string; stato: 'Call conoscitiva' | 'Call offerta' }
 
-const DI_LAVORO = /studio\s*galilei/i
-const E_UNA_CALL = /call|ora di analisi|allineamento|demo|offerta/i
+// 23/12: chi prenota da solo arriva con altri titoli: Cal.com «Prima ora di analisi between Dramane yigo and Mario Rossi»,
+// la pagina di Google «StudioGalilei - Chiamata conoscitiva (Mario Rossi)». Nessuno dei due passava.
+const DI_LAVORO = /studio\s*galilei|ora di analisi between/i
+const E_UNA_CALL = /call|chiamata conoscitiva|ora di analisi|allineamento|demo|offerta/i
+// il team che prova una prenotazione dalla mail personale non e' un lead
+const TEAM = /^(carlo durigon|lorenzo fornasier|okay s[oö]zen|dramane yigo|giacomo facchin)$/i
 
 /** Il nome dell'ospite dal titolo dell'invito («Mario Rossi e Studio Galilei, call…», «Studio Galilei - Mario Rossi - …»). */
 export function nomeDaTitolo(titolo: string, email: string): string {
   const t = titolo.trim()
+  const online = t.match(/ora di analisi between .+? and (.+)$/i)?.[1] ?? t.match(/chiamata conoscitiva\s*\((.+)\)\s*$/i)?.[1]
+  if (online) return online.trim()
   const a = t.match(/^(.+?)\s+e\s+Studio Galilei\b/i)?.[1] ?? t.match(/^Studio Galilei\s*[-–:]\s*(.+?)\s*[-–:,]/i)?.[1]
   if (a && !DI_LAVORO.test(a)) return a.trim()
   return email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
@@ -309,8 +318,9 @@ export function callSenzaLead(cal: DatiCal | null, lista: Pick<Lead, 'email'>[],
     const esterni = c.ospiti.map((o) => o.email.trim().toLowerCase()).filter((e) => e && !e.endsWith('@studiogalilei.com'))
     if (!esterni.length || esterni.some((e) => note.has(e))) continue
     const email = esterni[0]
-    if (out.some((x) => x.email === email)) continue
-    out.push({ call: c, email, nome: nomeDaTitolo(c.titolo, email), stato: /offerta/i.test(c.titolo) ? 'Call offerta' : 'Call conoscitiva' })
+    const nome = nomeDaTitolo(c.titolo, email)
+    if (TEAM.test(nome) || out.some((x) => x.email === email)) continue
+    out.push({ call: c, email, nome, stato: /offerta/i.test(c.titolo) ? 'Call offerta' : 'Call conoscitiva' })
   }
   return out
 }

@@ -111,6 +111,18 @@ describe('le call senza lead', () => {
     expect(nomeDaTitolo('Studio Galilei - Luca Esempio - prima ora di allineamento', 'x@y.it')).toBe('Luca Esempio')
     expect(nomeDaTitolo('Call', 'mario.esempio85@gmail.com')).toBe('mario esempio')
   })
+  // 23/12: chi prenota da solo (Cal.com o pagina di Google) arriva con questi titoli
+  it('le prenotazioni online diventano lead; il team e le altre riunioni no', () => {
+    const g = '2026-12-23T11:00:00+01:00'
+    const c: DatiCal = { aggiornato: '', prospect: [], call: [
+      call('a', 'cal@esempio.it', g, 'Prima ora di analisi between Dramane yigo and Anna Esempio'),
+      call('b', 'google@esempio.it', g, 'StudioGalilei - Chiamata conoscitiva  (Bruno Esempio)'),
+      call('c', 'personale@esempio.it', g, 'StudioGalilei - Chiamata conoscitiva  (Carlo Durigon)'),
+      call('d', 'cliente@esempio.it', g, 'Chiamata tecnica StudioGalilei - Esempio'),
+      call('e', 'altro@esempio.it', g, '45 Min with Carlo | Performance Marketing'),
+    ] }
+    expect(callSenzaLead(c, [], ora).map((x) => [x.email, x.nome])).toEqual([['cal@esempio.it', 'Anna Esempio'], ['google@esempio.it', 'Bruno Esempio']])
+  })
 })
 
 // 22/12, Dre: «quel coso li' lo usavo per segnarmi quando chiamare». Il calendario copriva il suo promemoria
