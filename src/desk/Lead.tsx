@@ -12,34 +12,25 @@ import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, inCall, leggiCalendario, prossimaData, trova, type LeadPiu, type TipoCall } from './datiCall'
-import { PUNTO, TONO } from './stati'
+import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, calendarioRicordato, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { blocchi, momento, nuovoOrdine } from './blocchi'
+import { PUNTO, TONO, nomeStato } from './stati'
 import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
 import { doppioniDi, eDoppione, leggiInfo, leggiScheda, linkGranolaTutti, salvaInfo, sitoDi, testoScheda, type Voce } from './datiInfo'
 import { leggiPrenotazioni, prenotazioneDi } from './datiPrenotazioni'
 import {
-  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, gruppo, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
+  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
-// 9/12, Dre: niente «Adesso», quello rimasto indietro sta in Oggi. 23/12: titoli navy, il colore e' solo degli stati;
-// ognuno col suo titolo con la data come su Google Calendar («giovedì 10/12», «martedì 19/01»).
-type Fascia = { chiave: string; titolo: string; ordine: number }
-function fascia(l: LeadT, ora = new Date()): Fascia {
-  const g = gruppo(l, ora)
-  if (g === 'Adesso' || g === 'Oggi') return { chiave: 'oggi', titolo: `Oggi ${ora.getDate()}/${String(ora.getMonth() + 1).padStart(2, '0')}`, ordine: 0 }
-  if (g === 'Senza data' || !l.data) return { chiave: 'senza', titolo: 'Senza data', ordine: Infinity }
-  const d = new Date(l.data)
-  const giorno = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const titolo = `${giorno.toLocaleDateString('it-IT', { weekday: 'long' })} ${giorno.getDate()}/${String(giorno.getMonth() + 1).padStart(2, '0')}`
-  return { chiave: String(giorno.getTime()), titolo, ordine: giorno.getTime() }
-}
+// 23/12: titoli navy, il colore e' solo degli stati; ogni giorno col suo titolo come su Google Calendar («Giovedì 10/12»)
+const nomeGiorno = (d: Date) => `${d.toLocaleDateString('it-IT', { weekday: 'long' })} ${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}`
 
 function Pillola({ stato }: { stato: LeadT['stato'] }) {
   if (!stato) return null
-  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{stato}</span>
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${TONO[stato]}`}>{nomeStato(stato)}</span>
 }
 
 /** Il link della call, se e' oggi: dal calendario, o dal foglio finche' il calendario non e' collegato. */
@@ -101,10 +92,8 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
   rif?: (el: HTMLLIElement | null) => void; stile?: CSSProperties; maniglia?: React.ReactNode; preso?: boolean
 }) {
   const ora = new Date()
-  const mostrata = prossimaData(l, ora)
-  const q = quando({ ...l, data: mostrata }, ora)
-  // la call si dice a parte quando l'ora a destra e' un'altra cosa (il promemoria di Dre)
-  const altraCall = l.call && new Date(l.call.fine) > ora && l.call.inizio !== mostrata ? new Date(l.call.inizio) : null
+  const q = quando({ ...l, data: momento(l) }, ora)
+  const promemoriaSuo = l.richiamo ? new Date(l.richiamo) : null
   const senzaInvito = daFissare([l], cal).length > 0
   const t = titoli(l)
   return (
@@ -123,10 +112,10 @@ function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, p
             <Pillola stato={l.stato} />
             {haPrenotato(l) && inCall(l) && <span className="inline-flex shrink-0 items-center rounded-md border border-navy bg-white px-2 py-px text-[12.5px] font-semibold text-navy">Prenotata online</span>}
             {l.chi && <span className="text-[13px] font-semibold text-inchiostro">{l.chi}</span>}
-            {senzaInvito && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
+            {senzaInvito && !l.fatta && <span className="text-[13px] font-semibold text-no-testo">Nessun invito in calendario</span>}
           </div>
-          {l.richiamo === mostrata && l.richiamo && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">Da risentire</p>}
-          {altraCall && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">Call {giorno(altraCall, ora)} alle {altraCall.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>}
+          {l.fatta && (senzaInvito || (l.stato === 'Da chiamare' && !l.call)) && <p className="mt-1 text-[13.5px] font-semibold text-inchiostro">C’era la call {giorno(new Date(l.fatta), ora)}. Com’è andata?</p>}
+          {promemoriaSuo && <p className="mt-1 text-[13.5px] text-inchiostro">Ti sei segnato di sentirlo {giorno(promemoriaSuo, ora)} alle {promemoriaSuo.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>}
           {nota && <p className="mt-1 text-[13.5px] font-semibold text-blu-scuro">{nota}</p>}
         </div>
         {azione ?? <Gesti l={l} />}
@@ -177,7 +166,7 @@ function Griglia<T extends string>({ valori, scelto, cambia, toni, punti, destra
       <button key={v} type="button" aria-pressed={si} onClick={() => cambia(v)}
               className={`flex min-h-11 items-center gap-2 rounded-[10px] px-3 py-2 text-left text-[14.5px] font-semibold leading-tight transition-colors duration-150 ${si ? (toni?.[v] ?? 'bg-noi-fondo text-noi-testo ring-1 ring-noi-bordo') : 'bg-velo text-inchiostro hover:bg-bordo'}`}>
         {punti?.[v] && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${punti[v]}`} />}
-        <span className="min-w-0 flex-1">{v}</span>
+        <span className="min-w-0 flex-1">{nomeStato(v)}</span>
         {si && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true"><path d={SPUNTA} /></svg>}
       </button>
     )
@@ -411,7 +400,7 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
 function Doppioni({ l, altri, togli, apri }: { l: LeadPiu; altri: LeadPiu[]; togli: (c: Campi) => void; apri: (id: string) => void }) {
   if (!altri.length) return null
   const o = altri[0]
-  const info = (x: LeadPiu) => [x.arrivato && `arrivato ${giornoOra(x.arrivato)}`, x.stato].filter(Boolean).join(', ')
+  const info = (x: LeadPiu) => [x.arrivato && `arrivato ${giornoOra(x.arrivato)}`, nomeStato(x.stato)].filter(Boolean).join(', ')
   return (
     <div className="mb-4 rounded-[12px] border border-attesa-bordo bg-attesa-fondo px-3 py-3">
       <p className="text-[14.5px] font-semibold text-attesa-testo">Sembra un doppione</p>
@@ -669,25 +658,19 @@ function Strumenti({ avvisa }: { avvisa: (t: string) => void }) {
   )
 }
 
-// 22/12, Dre: «un bottone solo, Filtri: si apre un riquadro con la lista, deseleziono quelli che non mi interessano».
-// Poi: «al massimo cinque, in fila, ognuno un'azione». Quattro: Oggi, Da chiamare (anche chi e' rimasto indietro e le
-// call senza invito), Prossimi giorni, Promemoria da inviare. Un lead si vede se sta in almeno un filtro spuntato;
-// con tutto spuntato si vede la lista intera. La scelta resta anche riaprendo il Desk.
-type Filtro = 'oggi' | 'chiamare' | 'prossimi' | 'promemoria'
-const FILTRI: Array<[Filtro, string]> = [['oggi', 'Oggi'], ['chiamare', 'Da chiamare'], ['prossimi', 'Prossimi giorni'], ['promemoria', 'Promemoria da inviare']]
-const FILTRO_SALVATO = 'desk-filtri-4'
+const CAMPO_CERCA = 'min-h-11 w-full rounded-xl border border-bordo bg-white pl-10 pr-3 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
 
-function Spunta({ nome, si, quanti, cambia }: { nome: string; si: boolean; quanti: number; cambia: () => void }) {
+function Blocco({ titolo, quanti, children }: { titolo: string; quanti: number; children: React.ReactNode }) {
   return (
-    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] px-2 hover:bg-velo">
-      <input type="checkbox" checked={si} onChange={cambia} className="h-5 w-5 shrink-0 accent-[var(--color-blu-scuro)]" />
-      <span className="flex-1 text-[15.5px] font-semibold text-inchiostro">{nome}</span>
-      <span className="text-[14px] text-inchiostro">{quanti}</span>
-    </label>
+    <section className="mb-6">
+      <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
+        <span className="first-letter:uppercase">{titolo}</span>
+        <span className="font-sans text-[14px] font-semibold text-inchiostro">{quanti}</span>
+      </h2>
+      {children}
+    </section>
   )
 }
-
-const CAMPO_CERCA = 'min-h-11 w-full rounded-xl border border-bordo bg-white pl-10 pr-3 text-[16px] text-inchiostro placeholder:text-tenue focus:border-blu-scuro focus:outline-none'
 
 export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const prima = useMemo(() => ricordata(), [])
@@ -698,9 +681,6 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   const [aperto, setAperto] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState(false)
   const [cerca, setCerca] = useState('')
-  const [tolti, setToltiStato] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(FILTRO_SALVATO) || '[]') } catch { return [] } })
-  const setTolti = useCallback((t: string[]) => { setToltiStato(t); try { localStorage.setItem(FILTRO_SALVATO, JSON.stringify(t)) } catch { /* niente */ } }, [])
-  const [filtriAperti, setFiltriAperti] = useState(false)
   const inviati = useDati(leggiInviati)
   // l'ordine scelto trascinando: subito quello del dispositivo, poi quello condiviso (uguale su telefono e Mac)
   const [ordine, setOrdine] = useState<string[]>(ordineLocale)
@@ -726,7 +706,9 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
   // l'ora passa: «da 2 ore» e i gruppi si aggiornano da soli
   useEffect(() => { const t = window.setInterval(() => ridisegna((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
 
-  const cal = calendario.dati
+  // mentre si rilegge vale l'ultimo calendario visto: senza, per qualche secondo le call mostravano l'ora vecchia del foglio
+  const [calVecchio] = useState(calendarioRicordato)
+  const cal = calendario.dati ?? calVecchio
   const calPronto = !!cal
   const ora = new Date()
   // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
@@ -758,9 +740,6 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
 
   const aperti = tutti.filter((l) => !chiuso(l))
   const finiti = tutti.filter(chiuso)
-  const fineOggi = new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
-  const tempo = (l: LeadPiu) => { const d = prossimaData(l, ora); return d ? new Date(d).getTime() : NaN }
-  const indietro = (l: LeadPiu) => tempo(l) < ora.getTime() - 3_600_000
   // i promemoria prima delle call, con le date del calendario; una call senza invito non si ricorda: prima si fissa
   const daMandare = new Map<string, Messaggio>()
   for (const m of messaggi(aperti, ora).adesso) {
@@ -769,21 +748,11 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
     if (calPronto && !(m.lead as LeadPiu).call) continue
     if (!daMandare.has(m.lead.id)) daMandare.set(m.lead.id, m)
   }
-  const dentro: Record<Filtro, (l: LeadPiu) => boolean> = {
-    oggi: (l) => !indietro(l) && tempo(l) < fineOggi,
-    chiamare: (l) => l.stato === 'Da chiamare' || l.stato === 'Non risponde' || !!l.richiamo || indietro(l) || daFissare([l], calPronto).length > 0,
-    prossimi: (l) => tempo(l) >= fineOggi,
-    promemoria: (l) => daMandare.has(l.id),
-  }
-  const accesi = FILTRI.map(([k]) => k).filter((k) => !tolti.includes(k))
-  const scelti = tolti.length ? aperti.filter((l) => accesi.some((k) => dentro[k](l))) : aperti
-  const conta = (k: Filtro) => aperti.filter(dentro[k]).length
-  const giraSpunta = (k: string) => setTolti(tolti.includes(k) ? tolti.filter((x) => x !== k) : [...tolti, k])
   const manda = (m: Messaggio) => { setFatti((f) => ({ ...f, [m.chiave]: true })); void segnaInviato(m.chiave).catch(() => undefined) }
   // sulla carta di chi ha un promemoria da mandare (con il filtro acceso) il tasto e' Manda, con il messaggio pronto
   // 22/12, Dre: «il pulsante per i promemoria accanto agli altri, di un colore riconoscibile». Viola, su ogni lead che
   // ne ha uno da mandare adesso (24 ore prima e un'ora prima della call), con il messaggio WhatsApp gia' pronto
-  const cartaDi = (l: LeadPiu) => {
+  const cartaDi = (l: LeadPiu, siSposta = false) => {
     const m = daMandare.get(l.id)
     const quando = m?.call ? `${giorno(m.call, ora)} ${m.call.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''
     const promemoria = m && l.telefono ? {
@@ -796,38 +765,35 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
         </a>
       ),
     } : undefined
-    return <CartaSpostabile key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} promemoria={promemoria} />
+    const C = siSposta ? CartaSpostabile : Carta
+    return <C key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} promemoria={promemoria} />
   }
-  const inFila = [...scelti].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0)
-  const gruppi = [...inFila.reduce((m, l) => {
-    const f = fascia({ ...l, data: prossimaData(l, ora) }, ora)
-    const x = m.get(f.chiave) ?? { f, righe: [] as LeadPiu[] }
-    x.righe.push(l)
-    return m.set(f.chiave, x)
-  }, new Map<string, { f: Fascia; righe: LeadPiu[] }>()).values()].sort((a, b) => a.f.ordine - b.f.ordine)
-  // dentro ogni gruppo prima quelli che Dre ha messo in ordine (nel suo ordine), poi gli altri come venivano
-  const posto = new Map(ordine.map((id, n) => [id, n]))
-  for (const g of gruppi) {
-    g.righe = g.righe.map((l, n) => ({ l, n })).sort((a, b) => (posto.get(a.l.id) ?? Infinity) - (posto.get(b.l.id) ?? Infinity) || a.n - b.n).map((x) => x.l)
-  }
-  const sposta = (righe: LeadPiu[]) => (e: DragEndEvent) => {
+  const b = blocchi(aperti, ordine, calPronto, ora)
+  const sposta = (righe: LeadPiu[], altro: LeadPiu[]) => (e: DragEndEvent) => {
     trascino.current = false
     if (!e.over || e.active.id === e.over.id) return
     const ids = righe.map((l) => l.id)
-    const nuovi = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)))
-    const resto = ordine.filter((id) => !nuovi.includes(id))
-    const tutto = [...resto, ...nuovi]
+    const tutto = nuovoOrdine(ordine, arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))), altro.map((l) => l.id))
     setOrdine(tutto)
     void salvaOrdine(tutto).catch(() => undefined)
   }
+  const aMano = (titolo: string, righe: LeadPiu[], altro: LeadPiu[]) => (
+    <Blocco titolo={titolo} quanti={righe.length}>
+      <DndContext sensors={sensori} collisionDetection={closestCenter} onDragStart={() => { trascino.current = true }} onDragCancel={() => { trascino.current = false }} onDragEnd={sposta(righe, altro)}>
+        <SortableContext items={righe.map((l) => l.id)} strategy={verticalListSortingStrategy}>
+          <ul className="space-y-2.5">{righe.map((l) => cartaDi(l, true))}</ul>
+        </SortableContext>
+      </DndContext>
+    </Blocco>
+  )
   const trovati = cerca.trim() ? tutti.filter((l) => trova(l, cerca)) : null
   const oggiTesto = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
 
   // una riga sola sul calendario: collegato (con l'ora della lettura) o no, detto senza allarmi
-  const statoCal = cal
-    ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-ok-segno" />Call dal tuo Google Calendar, lette alle {new Date(cal.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>
+  const statoCal = calendario.dati
+    ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-ok-segno" />Call dal tuo Google Calendar, lette alle {new Date(calendario.dati.aggiornato).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</p>
     : calendario.errore
-      ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-giallo-segno" />Calendario non ancora collegato: le date delle call vengono dal foglio</p>
+      ? <p className="mb-3 flex items-center gap-1.5 px-1 text-[13px] text-inchiostro"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-giallo-segno" />Il calendario non risponde: vedi le call dell’ultima lettura</p>
       : <p className="mb-3 px-1 text-[13px] text-inchiostro">Leggo il calendario…</p>
 
   return (
@@ -853,12 +819,6 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
           {!trovati && <Notifiche avvisa={(testo) => mostra({ testo })} />}
           {!trovati && <Strumenti avvisa={(testo) => mostra({ testo })} />}
           {statoCal}
-          {!trovati && (
-            <button type="button" onClick={() => setFiltriAperti(true)}
-                    className={`mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors duration-150 ${tolti.length ? 'bg-navy text-white' : 'border border-bordo bg-white text-inchiostro hover:border-tenue'}`}>
-              <Icona nome="filtro" className="h-4 w-4" /> Filtri{tolti.length ? `: ${scelti.length} di ${aperti.length}` : ''}
-            </button>
-          )}
         </>
       )}
 
@@ -869,33 +829,25 @@ export default function Lead({ chiusi }: { chiusi: boolean; email?: string }) {
               : <Vuoto>Nessun lead chiuso, per ora.</Vuoto>)
             : trovati
               ? (trovati.length ? <ul className="space-y-2.5">{trovati.map((l) => <Carta key={l.id} l={l} cal={calPronto} apri={() => setAperto(l.id)} />)}</ul> : <Vuoto>Nessun lead con «{cerca.trim()}».</Vuoto>)
-              : !gruppi.length ? <Vuoto>{tolti.length ? 'Nessuno con questi filtri. Apri Filtri e rimetti le spunte.' : 'Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.'}</Vuoto>
-                : gruppi.map(({ f, righe }) => (
-                  <section key={f.chiave} className="mb-6">
-                    <h2 className="mb-2.5 flex items-baseline gap-2 px-1 font-titolo text-[19px] font-extrabold text-navy">
-                      <span className="first-letter:uppercase">{f.titolo}</span>
-                      <span className="font-sans text-[14px] font-semibold text-inchiostro">{righe.length}</span>
-                    </h2>
-                    <DndContext sensors={sensori} collisionDetection={closestCenter} onDragStart={() => { trascino.current = true }} onDragCancel={() => { trascino.current = false }} onDragEnd={sposta(righe)}>
-                      <SortableContext items={righe.map((l) => l.id)} strategy={verticalListSortingStrategy}>
-                        <ul className="space-y-2.5">{righe.map(cartaDi)}</ul>
-                      </SortableContext>
-                    </DndContext>
-                  </section>
-                ))}
+              : !aperti.length ? <Vuoto>Nessuno da sentire. Quando arriva un lead dalla landing lo trovi qui.</Vuoto>
+                : (
+                  <>
+                    <Blocco titolo="Call di oggi" quanti={b.call.length}>
+                      {b.call.length ? <ul className="space-y-2.5">{b.call.map((l) => cartaDi(l))}</ul> : <p className="px-1 text-[14.5px] text-inchiostro">Nessuna call oggi.</p>}
+                    </Blocco>
+                    {b.nuovo.length > 0 && aMano('Nuovo da chiamare', b.nuovo, b.seguito)}
+                    {b.seguito.length > 0 && aMano('Follow-up', b.seguito, b.nuovo)}
+                    {b.dopo.map((g) => (
+                      <Blocco key={g.chiave} titolo={nomeGiorno(g.data)} quanti={g.righe.length}>
+                        <ul className="space-y-2.5">{g.righe.map((l) => cartaDi(l))}</ul>
+                      </Blocco>
+                    ))}
+                  </>
+                )}
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
       {lead && <Scheda key={lead.id} l={lead} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
-      {filtriAperti && (
-        <Foglio titolo="Filtri" sotto="Togli la spunta a quello che non ti serve" chiudi={() => setFiltriAperti(false)}>
-          {FILTRI.map(([k, nome]) => <Spunta key={k} nome={nome} si={!tolti.includes(k)} quanti={conta(k)} cambia={() => giraSpunta(k)} />)}
-          <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => setTolti([])} className="min-h-11 flex-1 rounded-[10px] bg-velo text-[15px] font-semibold text-inchiostro hover:bg-bordo">Rimetti tutto</button>
-            <button type="button" onClick={() => setFiltriAperti(false)} className="min-h-11 flex-1 rounded-[10px] bg-navy text-[15px] font-semibold text-white hover:bg-navy-scuro">Mostra {scelti.length}</button>
-          </div>
-        </Foglio>
-      )}
       {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
       {avviso}
     </div>

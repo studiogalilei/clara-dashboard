@@ -4,7 +4,7 @@
 // Stessa regola del Desk: Oggi = tutto quello che ha la data entro stasera, anche se e' rimasto indietro.
 // IN CLOUD: deploy con verify_jwt false (la chiave e' il parametro t).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { azienda, type CallCal, chiamalo, type LeadFoglio, separa } from "./avvisi.ts";
+import { azienda, type CallCal, chiamalo, type LeadFoglio, PROMEMORIA, separa } from "./avvisi.ts";
 
 const FOGLIO = Deno.env.get("TOURIS_SHEET_URL") ?? "";
 const CHIUSI = new Set(["Vinto", "Perso"]);
@@ -40,17 +40,21 @@ Deno.serve(async (req) => {
   const oggi = giorno(adesso);
   const { data: cal } = await db.from("desk_calendario").select("call").eq("id", 1).maybeSingle();
   const miei = separa(d.lead as LeadFoglio[], (cal?.call ?? []) as CallCal[], adesso)
-    .filter((l) => l.data && !CHIUSI.has(l.stato) && ((l.chi || "").trim() || "Dre") === chiave.chi)
+    // 23/12, come nella lista del Desk: ogni lead una volta sola, chi ha la call non ha anche il promemoria
+    .filter((l) => l.data && l.stato !== PROMEMORIA && !CHIUSI.has(l.stato) && ((l.chi || "").trim() || "Dre") === chiave.chi)
     .map((l) => ({ l, quando: new Date(l.data as string) }))
     .filter((x) => !isNaN(x.quando.getTime()))
     .sort((a, b) => a.quando.getTime() - b.quando.getTime());
   const voce = (x: { l: LeadFoglio; quando: Date }) => ({
     ora: giorno(x.quando) === oggi ? ora(x.quando) : dataBreve(x.quando),
-    cosa: cosa(x.l.stato, chiamalo(x.l)),
+    cosa: x.l.stato.startsWith("Call ") && giorno(x.quando) < oggi ? `Com'è andata con ${chiamalo(x.l)}?` : cosa(x.l.stato, chiamalo(x.l)),
     azienda: azienda(x.l),
     indietro: giorno(x.quando) < oggi || x.quando.getTime() < adesso.getTime() - 30 * 60000,
   });
-  const diOggi = miei.filter((x) => giorno(x.quando) <= oggi).map(voce);
+  // e lo stesso ordine: le call di oggi, i nuovi da chiamare, i follow-up
+  const eCall = (x: { l: LeadFoglio }) => x.l.stato.startsWith("Call ");
+  const blocco = (x: { l: LeadFoglio; quando: Date }) => eCall(x) && giorno(x.quando) === oggi ? 0 : x.l.stato === "Da chiamare" ? 1 : 2;
+  const diOggi = miei.filter((x) => giorno(x.quando) <= oggi).sort((a, b) => blocco(a) - blocco(b)).map(voce);
   const poi = miei.find((x) => giorno(x.quando) > oggi);
   return rispondi({ ok: true, chi: chiave.chi, oggi: diOggi, poi: poi ? { ...voce(poi), ora: ora(poi.quando), giorno: poi.quando.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "numeric", timeZone: "Europe/Rome" }) } : null });
 });

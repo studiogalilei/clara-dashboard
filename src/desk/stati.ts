@@ -23,3 +23,7 @@ export const PUNTO: Record<Stato, string> = {
   'Vinto': 'bg-s-vinto-p',
   'Perso': 'bg-s-perso-p',
 }
+
+// 23/12, Dre: «Da chiamare chiamalo Nuovo da chiamare, ed e' diverso da follow-up». Cambia il nome a schermo; nel foglio
+// la voce resta «Da chiamare», perche' la scrivono anche il modulo della landing e il menu del foglio.
+export const nomeStato = (s: string) => (s === 'Da chiamare' ? 'Nuovo da chiamare' : s)

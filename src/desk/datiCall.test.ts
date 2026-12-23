@@ -1,6 +1,6 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
-import { aggancia, callDellaSettimana, linkFissaCall, prossimaData, prossimoPasso, trova, type Call, type DatiCal } from './datiCall'
+import { aggancia, linkFissaCall, trova, type Call, type DatiCal } from './datiCall'
 import { TIPI_CALL, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
@@ -45,23 +45,11 @@ describe('il calendario comanda', () => {
   it('chi e\' da richiamare tiene la data del foglio, e la call si vede accanto', () => {
     expect(a[1].data).toBe(lista[1].data)
     expect(a[1].call?.id).toBe('2')
-    expect(prossimoPasso(a[1], true, ORA).testo).toBe('Chiamare oggi 13:05 · call mercoledì 23/12 15:00')
-  })
-
-  it('in call senza invito: va fissata, e lo si dice solo se il calendario e\' stato letto', () => {
-    expect(prossimoPasso(a[2], true, ORA)).toEqual({ testo: 'Da fissare: nessun invito in calendario', manca: true })
-    expect(prossimoPasso(aggancia(lista, null, ORA)[2], false, ORA).manca).toBe(false)
   })
 
   it('si cerca per azienda o per nome', () => {
     expect(trova(a[2], 'azienda terzo')).toBe(true)
     expect(trova(a[0], 'terzo')).toBe(false)
-  })
-
-  it('le call di oggi e della settimana; quelle passate no', () => {
-    const c = callDellaSettimana(cal, ORA)
-    expect(c.oggi.map((x) => x.id)).toEqual(['3'])
-    expect(c.settimana.map((x) => x.id)).toEqual(['1', '2'])
   })
 
   it('«Fissa call» invita il lead, con Meet, e non mette note interne', () => {
@@ -96,18 +84,10 @@ describe('il promemoria di Dre e la call sono due cose', () => {
     const c: Call = { id: 'c', inizio, fine: new Date(new Date(inizio).getTime() + 3_600_000).toISOString(), titolo: '', link: 'https://meet.google.com/x', apri: '', ospiti: [{ email: l.email, risposta: '' }], calendari: [], squadra: [] }
     return aggancia([l], { aggiornato: '', prospect: [], call: [c] }, ora)[0]
   }
-  it('richiamarlo prima della call: la lista usa il promemoria, i messaggi la call', () => {
+  it('la data e\' quella della call, il promemoria resta a parte', () => {
     const l = con(g(22, 14), g(23, 15))
-    expect(prossimaData(l, ora)).toBe(g(22, 14))
+    expect(l.richiamo).toBe(g(22, 14))
     expect(l.data).toBe(g(23, 15))
-  })
-  it('call finita e promemoria piu\' avanti: vale il promemoria', () => {
-    expect(prossimaData(con(g(40, 15), g(22, 16)), ora)).toBe(g(40, 15))
-  })
-  it('promemoria dopo una call ancora da fare: prima la call', () => {
-    const l = con(g(28, 10), g(23, 15))
-    expect(prossimaData(l, ora)).toBe(g(23, 15))
-    expect(l.richiamo).toBe(g(28, 10))
   })
   it('l\'ora della call o quella di arrivo non sono promemoria', () => {
     expect(con(g(23, 15), g(23, 15)).richiamo).toBeUndefined()

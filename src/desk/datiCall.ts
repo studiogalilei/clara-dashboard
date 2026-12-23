@@ -6,7 +6,7 @@
 // resta di Dre.
 import { demo, supabase } from '../lib/supabase'
 import type { Lead } from './datiLead'
-import { giorno, propostaCall } from './regoleChat'
+import { propostaCall } from './regoleChat'
 import { titoli } from './nomi'
 import type { Prenotazione } from './datiPrenotazioni'
 
@@ -37,6 +37,8 @@ export interface LeadPiu extends Lead {
   scheda?: string
   domande?: string
   call?: Call
+  /** l'ultima call gia' passata (il calendario si legge fino a 7 giorni indietro) */
+  fatta?: string
   /** la data del foglio, quando `data` viene dal calendario */
   dataFoglio?: string
   /** chi e' in uno stato di call: quando Dre si e' segnato di risentirlo, se e' un orario diverso dalla call */
@@ -87,7 +89,8 @@ export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): 
     const email = (l.email || '').trim().toLowerCase()
     const call = email ? prossime.find((c) => c.ospiti.some((o) => o.email === email)) : undefined
     const p = pros.get(chiaveLead(l))
-    const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call }
+    const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call,
+      fatta: email ? cal.call.filter((c) => new Date(c.fine).getTime() < oggi && c.ospiti.some((o) => o.email === email)).at(-1)?.inizio : undefined }
     if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data, richiamo: segnatoDaDre(l, call) ? l.data : undefined })
     return piu
   })
@@ -101,55 +104,6 @@ function segnatoDaDre(l: Lead, call: Call): boolean {
   return !vicino(call.inizio) && !vicino(l.arrivato)
 }
 
-/**
- * Il prossimo momento in cui il lead serve a Dre, quello che mette in ordine la lista: il suo promemoria o la call,
- * quello che viene prima. Un promemoria passato resta li' finche' non lo sposta o lo toglie (come per tutti gli altri
- * lead); se la call e' gia' finita vale il promemoria.
- */
-export function prossimaData(l: LeadPiu, ora = new Date()): string {
-  if (!l.richiamo || !l.call) return l.data
-  const finita = new Date(l.call.fine) < ora
-  return finita || new Date(l.richiamo) < new Date(l.call.inizio) ? l.richiamo : l.data
-}
-
-/** Le call in calendario (con almeno un esterno) di oggi e dei prossimi 7 giorni. */
-export function callDellaSettimana(cal: DatiCal | null, ora = new Date()): { oggi: Call[]; settimana: Call[] } {
-  if (!cal) return { oggi: [], settimana: [] }
-  const g0 = inizioGiorno(ora).getTime()
-  const g1 = g0 + 86_400_000
-  const g7 = g0 + 8 * 86_400_000
-  return {
-    oggi: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g0 && t < g1 }),
-    settimana: cal.call.filter((c) => { const t = new Date(c.inizio).getTime(); return t >= g1 && t < g7 }),
-  }
-}
-
-const hhmm = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-
-/** Il prossimo passo, sempre: una riga breve. `manca` = va sistemato (niente invito, niente data). */
-export function prossimoPasso(l: LeadPiu, calPronto: boolean, ora = new Date()): { testo: string; manca: boolean } {
-  if (l.stato === 'Vinto') return { testo: 'Cliente', manca: false }
-  if (l.stato === 'Perso') return { testo: 'Chiuso', manca: false }
-  if (l.call) {
-    const d = new Date(l.call.inizio)
-    const testo = `Call ${giorno(d, ora)} ${hhmm(d)}`
-    // chi e' da richiamare prima della call (per esempio per spostarla): il passo e' la chiamata, la call si vede accanto
-    if (!inCall(l) && l.data && new Date(l.data) < d) {
-      const prima = new Date(l.data)
-      return { testo: `Chiamare ${giorno(prima, ora)} ${hhmm(prima)} · ${testo.charAt(0).toLowerCase()}${testo.slice(1)}`, manca: false }
-    }
-    return { testo, manca: false }
-  }
-  if (inCall(l) && calPronto) return { testo: 'Da fissare: nessun invito in calendario', manca: true }
-  const d = l.data ? new Date(l.data) : null
-  const quando = d ? ` ${giorno(d, ora)} ${hhmm(d)}` : ''
-  if (!d) return { testo: 'Manca il prossimo passo', manca: true }
-  if (l.stato === 'Offerte da preparare') return { testo: `Offerte entro${quando}`, manca: false }
-  if (l.stato === 'Follow-up') return { testo: `Risentire${quando}`, manca: false }
-  if (inCall(l)) return { testo: `Call${quando} (dal foglio)`, manca: false }
-  return { testo: `Chiamare${quando}`, manca: false }
-}
-
 /** Ricerca per nome, azienda, mail, telefono. */
 export function trova(l: LeadPiu, q: string): boolean {
   const t = q.trim().toLowerCase()
@@ -157,22 +111,8 @@ export function trova(l: LeadPiu, q: string): boolean {
   return [titoli(l).grande, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
 }
 
-// ---------- le liste della vista ----------
-
-const fineOggi = (ora: Date) => new Date(ora.getFullYear(), ora.getMonth(), ora.getDate() + 1).getTime()
-
-export function daChiamareOggi(lista: LeadPiu[], ora = new Date()): LeadPiu[] {
-  return lista.filter((l) => ['Da chiamare', 'Non risponde', 'Follow-up'].includes(l.stato) && (!l.data || new Date(l.data).getTime() < fineOggi(ora)))
-}
-
 export function daFissare(lista: LeadPiu[], cal: boolean): LeadPiu[] {
   return cal ? lista.filter((l) => (l.stato === 'Call conoscitiva' || l.stato === 'Call offerta') && !l.call) : []
-}
-
-export function firmeInSospeso(lista: LeadPiu[]): LeadPiu[] {
-  // assunto (21/12): «Follow-up» e' il passo dopo la call offerta per chi non ha ancora firmato; chi ha gia' un
-  // motivo di perdita segnato non sta aspettando di firmare
-  return lista.filter((l) => l.stato === 'Follow-up' && !l.perso)
 }
 
 // ---------- «Fissa call»: Google Calendar gia' compilato ----------
