@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { doppioniDi, eDoppione, leggiScheda, sitoDi } from './datiInfo'
+import { doppioniDi, eDoppione, leggiScheda, siPuoCercare, sitoDi } from './datiInfo'
 import type { Lead } from './datiLead'
 
 const lead = (id: string, telefono: string, email: string, extra: Partial<Lead> = {}): Lead => ({
@@ -30,5 +30,15 @@ describe('la scheda cliente', () => {
     expect(doppioniDi(d, [a, b, c, d])).toEqual([])
     expect(eDoppione(lead('e', '', '', { stato: 'Perso', note: 'Doppione di X.' }))).toBe(true)
     expect(eDoppione(lead('e', '', '', { stato: 'Da chiamare', note: 'Doppione di X.' }))).toBe(false)
+  })
+})
+
+describe('la ricerca si promette solo quando puo partire', () => {
+  it('Gmail senza azienda no; col nome, il sito o una mail aziendale si', () => {
+    const l = { azienda: '', sito: '', email: 'mario@gmail.com' }
+    expect(siPuoCercare(l)).toBe(false)
+    expect(siPuoCercare({ ...l, azienda: 'Esempio Viaggi' })).toBe(true)
+    expect(siPuoCercare({ ...l, sito: 'esempio.it' })).toBe(true)
+    expect(siPuoCercare({ ...l, email: 'info@esempio-viaggi.com' })).toBe(true)
   })
 })

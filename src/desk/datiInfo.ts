@@ -83,6 +83,10 @@ export function sitoDi(l: Pick<Lead, 'sito' | 'email'>, a: Azienda | null): stri
   return m && !POSTA_PERSONALE.test(l.email) && !/studiogalilei/.test(m[1]) ? m[1] : ''
 }
 
+/** La ricerca di desk-aziende parte solo se c'e' un nome o un dominio (23/12: per chi scrive da Gmail senza azienda la
+ *  scheda prometteva una ricerca che non partiva mai). Stessa regola di supabase/functions/desk-aziende. */
+export const siPuoCercare = (l: Pick<Lead, 'azienda' | 'sito' | 'email'>) => !!l.azienda.trim() || !!sitoDi(l, null)
+
 /** Gli altri lead con lo stesso numero (ultime 9 cifre) o la stessa email: i doppioni possibili. */
 export function doppioniDi<T extends Lead>(l: T, tutti: T[]): T[] {
   const tel = l.telefono.replace(/\D/g, '').slice(-9)

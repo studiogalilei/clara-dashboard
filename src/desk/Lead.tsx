@@ -21,7 +21,7 @@ import { conta } from '../../supabase/functions/desk-avvisi/giornata.ts'
 import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
-import { REFERENTE, doppioniDi, eDoppione, leggiInfo, leggiReferente, leggiScheda, linkGranolaTutti, mailValida, salvaInfo, sitoDi, testoScheda, voceReferente, type Voce } from './datiInfo'
+import { REFERENTE, doppioniDi, eDoppione, leggiInfo, leggiReferente, leggiScheda, linkGranolaTutti, mailValida, salvaInfo, siPuoCercare, sitoDi, testoScheda, voceReferente, type Voce } from './datiInfo'
 import { leggiPrenotazioni, prenotazioneDi } from './datiPrenotazioni'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
@@ -393,7 +393,7 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
         ))}
       </dl>
       {a?.dubbio && <p className="border-t border-bordo bg-attesa-fondo px-3 py-2 text-[13.5px] text-attesa-testo">{a.dubbio}</p>}
-      {!a && !chiuso(l) && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">La ricerca sull’azienda parte da sola: arriva qui entro pochi minuti.</p>}
+      {!a && !chiuso(l) && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">{siPuoCercare(l) ? 'La ricerca sull’azienda parte da sola e compare qui.' : 'Manca il nome dell’azienda, quindi la ricerca non può partire. Chiediglielo e scrivilo nella nota.'}</p>}
       {a && !a.trovata && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">Azienda non trovata con certezza nei registri pubblici.</p>}
       {errore && <p className="border-t border-bordo px-3 py-2 text-[13.5px] font-semibold text-no-testo">{errore}</p>}
       {apri === 'referente' && (
