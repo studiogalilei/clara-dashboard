@@ -98,6 +98,13 @@ export function quando(l: Lead, ora = new Date()): { testo: string; ritardo: boo
   return { testo: hhmm, ritardo: false }
 }
 
+/** «Gio 24 dicembre, 11:00». */
+export const giornoOra = (iso: string) => {
+  const d = new Date(iso)
+  const g = d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'long' })
+  return `${g.charAt(0).toUpperCase()}${g.slice(1)}, ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 /** Per l'input type=datetime-local: «2026-12-10T16:00» nell'ora di chi guarda. */
 export function perInput(iso: string): string {
   if (!iso) return ''

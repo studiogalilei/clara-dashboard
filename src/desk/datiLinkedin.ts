@@ -131,6 +131,13 @@ export async function leggiCollegamento(): Promise<{ nome: string | null; scade_
   return r?.scade_il ? r : null
 }
 
+/** 23/12, Dre: «disattiva il sistema». Spento = il giro che pubblica e' fermo (schema_v144). Nel dubbio si dice spento. */
+export async function leggiAcceso(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('linkedin_acceso')
+  if (error) throw new Error(error.message)
+  return data === true
+}
+
 export async function collegaLinkedin(): Promise<void> {
   const { data, error } = await supabase.functions.invoke('linkedin-collega', { body: {} })
   if (error || !data?.url) throw new Error('Non riesco ad aprire LinkedIn: riprova tra un attimo.')

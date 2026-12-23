@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Bottone, Errore, Icona } from '../ui/pezzi'
 import { useAvviso, useDati } from '../ui/uso'
 import {
-  cambiaFotoPost, cambiaOra, caricaFoto, collegaLinkedin, leggiCollegamento, leggiPost, leggiProfilo, leggiUno, nuovoPost, programma, salvaProfilo, salvaTesto,
+  cambiaFotoPost, cambiaOra, caricaFoto, collegaLinkedin, leggiAcceso, leggiCollegamento, leggiPost, leggiProfilo, leggiUno, nuovoPost, programma, salvaProfilo, salvaTesto,
   scarta, urlFoto, useAscoltaPost, useDettatura, type Post, type Profilo,
 } from './datiLinkedin'
 import Jay from './Jay'
@@ -202,7 +202,7 @@ function Compositore({ profilo, apriProfilo, avvisa, rifai }: { profilo: Profilo
 }
 
 /** Un post del calendario, aperto: testo che si salva da solo, foto, ora, togli. */
-function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void; rifai: () => void; avvisa: (t: string) => void }) {
+function PostAperto({ p, chiudi, rifai, avvisa, acceso }: { acceso: boolean; p: Post; chiudi: () => void; rifai: () => void; avvisa: (t: string) => void }) {
   const [testo, setTesto] = useState(p.testo ?? p.versioni?.[p.scelta ?? 0]?.testo ?? '')
   const salva = useRef(0)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -225,7 +225,7 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
       <textarea ref={area} value={testo} onChange={(e) => cambia(e.target.value)} rows={4} aria-label="Testo del post"
                 className="w-full resize-none overflow-hidden rounded-xl border border-bordo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro focus:border-blu-scuro focus:outline-none" />
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {p.uscita_il && p.stato !== 'pubblicato' && (
+        {acceso && p.uscita_il && p.stato !== 'pubblicato' && (
           <label className="flex min-h-11 items-center gap-2 rounded-full border border-bordo px-4 text-[14px] font-semibold text-inchiostro">
             Esce alle <input type="time" defaultValue={ora(p.uscita_il)} onBlur={(e) => void nuovaOra(e.target.value)} className="bg-transparent text-[16px] font-bold focus:outline-none" />
           </label>
@@ -241,7 +241,7 @@ function PostAperto({ p, chiudi, rifai, avvisa }: { p: Post; chiudi: () => void;
 }
 
 /** Un giorno del calendario: la data sopra, l'immagine, il testo che si intravede. */
-function Giorno({ giorno, p, apri }: { giorno: Date; p: Post | undefined; apri: (p: Post) => void }) {
+function Giorno({ giorno, p, apri, acceso }: { giorno: Date; p: Post | undefined; apri: (p: Post) => void; acceso: boolean }) {
   const testo = p ? (p.testo ?? p.versioni?.[p.scelta ?? 0]?.testo ?? '') : ''
   const pronto = Boolean(p && testo && p.stato !== 'errore' && p.stato !== 'da_scrivere' && p.stato !== 'in_scrittura')
   return (
@@ -252,8 +252,9 @@ function Giorno({ giorno, p, apri }: { giorno: Date; p: Post | undefined; apri: 
       </div>
       <button type="button" onClick={() => p && pronto && apri(p)} disabled={!pronto}
               className="flex h-[420px] w-full flex-col overflow-hidden rounded-2xl border border-bordo bg-white text-left disabled:cursor-default">
-        {!p ? <span className="m-auto px-6 text-center text-[15px] text-tenue">Giorno libero. Se vuoi, programma qui un tuo post.</span>
+        {!p ? <span className="m-auto px-6 text-center text-[15px] text-tenue">{acceso ? 'Giorno libero. Se vuoi, programma qui un tuo post.' : 'Giorno libero.'}</span>
           : p.stato === 'errore' ? <span className="m-auto px-6 text-center text-[15px] text-no-testo">{p.errore || 'Non sono riuscito a scriverlo.'}</span>
+            : !pronto && !acceso ? <span className="m-auto px-6 text-center text-[15px] text-tenue">Non scritto: LinkedIn è spento.</span>
             : !pronto ? <span className="m-auto flex items-center gap-2 text-[15px] text-tenue"><span className="h-2 w-2 animate-pulse rounded-full bg-blu-scuro motion-reduce:animate-none" /> Lo sto scrivendo</span>
               : (
                 <>
@@ -329,6 +330,7 @@ export default function Linkedin() {
   useAscoltaPost(ricarica)
   const { mostra, vista } = useAvviso()
   const avvisa = useCallback((testo: string) => mostra({ testo }), [mostra])
+  const { dati: acceso } = useDati(leggiAcceso)
   const [aperto, setAperto] = useState<Post | null>(null)
   const [profilo, setProfilo] = useState<Profilo | null>(null)
   const [modProfilo, setModProfilo] = useState(false)
@@ -341,17 +343,22 @@ export default function Linkedin() {
   return (
     <div className="mx-auto max-w-5xl pb-10">
       <Jay avvisa={avvisa} />
-      <div className="mx-auto mt-8 max-w-2xl">
+      {!acceso ? (
+        <div className="mx-auto mt-8 max-w-2xl rounded-2xl border border-bordo bg-white px-4 py-4">
+          <p className="text-[16px] font-bold text-navy">{acceso === null ? 'Guardo se LinkedIn è acceso…' : 'LinkedIn è spento'}</p>
+          {acceso === false && <p className="mt-1 text-[14.5px] text-inchiostro">Non esce niente e non si scrivono post nuovi. Quelli già pronti restano qui sotto. Per riaccenderlo dillo ad Achille.</p>}
+        </div>
+      ) : <div className="mx-auto mt-8 max-w-2xl">
         <Compositore profilo={profilo} apriProfilo={() => setModProfilo(true)} avvisa={avvisa} rifai={ricarica} />
         <Collegamento avvisa={avvisa} />
-      </div>
+      </div>}
       <h2 className="mb-3 mt-8 font-titolo text-[22px] font-extrabold text-navy">Calendario</h2>
       {errore ? <Errore testo={errore} riprova={ricarica} /> : (
         <ul aria-label="I prossimi giorni" className="-mx-[max(0.875rem,env(safe-area-inset-left))] flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-[max(0.875rem,env(safe-area-inset-left))] px-[max(0.875rem,env(safe-area-inset-left))] pb-3 lg:mx-0 lg:scroll-px-0 lg:px-0">
-          {giorni.map((g) => <Giorno key={g.toISOString()} giorno={g} p={perGiorno.get(chiaveGiorno(g))} apri={setAperto} />)}
+          {giorni.map((g) => <Giorno key={g.toISOString()} giorno={g} p={perGiorno.get(chiaveGiorno(g))} apri={setAperto} acceso={acceso !== false} />)}
         </ul>
       )}
-      {aperto && <PostAperto key={aperto.id} p={aperto} chiudi={() => setAperto(null)} rifai={ricarica} avvisa={avvisa} />}
+      {aperto && <PostAperto acceso={acceso !== false} key={aperto.id} p={aperto} chiudi={() => setAperto(null)} rifai={ricarica} avvisa={avvisa} />}
       {modProfilo && <ProfiloFoglio p={profilo ?? { nome: '', ruolo: '', temi: '' }} chiudi={() => setModProfilo(false)} salvato={(x) => { setProfilo(x); setModProfilo(false) }} />}
       {vista}
     </div>

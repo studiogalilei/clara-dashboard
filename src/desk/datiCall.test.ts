@@ -1,6 +1,6 @@
 // Il calendario comanda (21/12): le prove sui casi veri del 21/12, con nomi e mail finti.
 import { describe, expect, it } from 'vitest'
-import { aggancia, linkFissaCall, trova, type Call, type DatiCal } from './datiCall'
+import { aggancia, daSolo, nomeCall, linkFissaCall, trova, type Call, type DatiCal } from './datiCall'
 import { TIPI_CALL, testoInvito } from './datiCall'
 import type { Lead } from './datiLead'
 
@@ -92,5 +92,34 @@ describe('il promemoria di Dre e la call sono due cose', () => {
   it('l\'ora della call o quella di arrivo non sono promemoria', () => {
     expect(con(g(23, 15), g(23, 15)).richiamo).toBeUndefined()
     expect(con(g(22, 17, 56), g(23, 15), 'Call conoscitiva', g(22, 17, 56)).richiamo).toBeUndefined()
+  })
+})
+
+describe('due call per lo stesso lead (23/12: spostata facendone un\'altra)', () => {
+  const due: DatiCal = { ...cal, call: [call('a', 'primo@esempio.it', new Date(2026, 11, 22, 14)), call('b', 'primo@esempio.it', new Date(2026, 11, 23, 11))] }
+  it('si vedono tutte e due, la prima e\' quella piu\' vicina', () => {
+    const [l] = aggancia([lista[0]], due, ORA)
+    expect(l.call?.id).toBe('a')
+    expect(l.altre?.map((c) => c.id)).toEqual(['b'])
+  })
+  it('passata la prima resta solo la seconda', () => {
+    const [l] = aggancia([lista[0]], due, new Date(2026, 11, 22, 16))
+    expect(l.call?.id).toBe('b')
+    expect(l.altre).toEqual([])
+  })
+})
+
+describe('chi ha fissato la call', () => {
+  const con = (titolo: string) => ({ ...call('x', 'a@b.it', ORA), titolo })
+  it('«prenotata online» solo se l\'ha fatto lui, non per gli inviti di Dre', () => {
+    expect(daSolo(con('Prima ora di analisi between Dramane yigo and Anna Esempio'))).toBe(true)
+    expect(daSolo(con('Anna Esempio e Studio Galilei, prima ora di analisi'))).toBe(false)
+    expect(daSolo(con('Call conoscitiva · Studio Galilei'))).toBe(false)
+    expect(aggancia([lista[0]], cal, ORA)[0].calendario).toBe(false)
+  })
+  it('il nome della call e\' quello del Desk', () => {
+    expect(nomeCall(con('Prima ora di analisi between Dramane yigo and Anna Esempio'))).toBe('Call conoscitiva')
+    expect(nomeCall(con('Anna Esempio e Studio Galilei, le proposte'))).toBe('Presentazione proposta')
+    expect(nomeCall(con('Firma contratto · Studio Galilei'))).toBe('Firma contratto')
   })
 })

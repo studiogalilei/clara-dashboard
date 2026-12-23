@@ -1,7 +1,7 @@
 // IL CALENDARIO COMANDA (21/12/2026, Dre: strada A). Uno script Google a se', che gira come Dre:
 // - legge le call dal calendario di Dre (CALENDARI: si possono aggiungere altri calendari) con gli invitati,
-//   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Il Desk non sposta e non cancella;
-//   crea un evento solo quando Dre preme «Imposta call» (doPost, piu' sotto).
+//   cosi' il Desk aggancia ogni evento al lead tramite la mail dell'invitato. Crea, sposta o annulla un evento
+//   solo quando Dre preme «Imposta», «Sposta» o «Annulla» nella scheda del lead (doPost, piu' sotto). Da solo mai.
 // - da' a ogni lead del foglio (tranne i clienti storici) un codice PS01, PS02... e la sua cartella dentro
 //   la cartella madre dei prospect. Il codice vive nel nome della cartella: e' l'unico posto dove sta.
 //
@@ -62,6 +62,8 @@ function doPost(e) {
     if (d.azione === 'call' && biglietto_(d)) return json_({ ok: true, call: call_() })
     if (!delTeam_(d)) return json_({ ok: false, perche: 'no' })
     if (d.azione === 'imposta') return json_(imposta_(d))
+    if (d.azione === 'sposta') return json_(sposta_(d))
+    if (d.azione === 'annulla') return json_(annulla_(d))
     if (d.azione === 'leggi') return json_(leggi_())
     return json_({ ok: false, perche: 'azione sconosciuta' })
   } catch (err) { return json_({ ok: false, perche: String(err) }) }
@@ -91,6 +93,76 @@ function imposta_(d) {
     conferenceData: { createRequest: { requestId: Utilities.getUuid(), conferenceSolutionKey: { type: 'hangoutsMeet' } } },
   }, 'primary', { conferenceDataVersion: 1, sendUpdates: 'all' })
   return { ok: true, id: ev.iCalUID || ev.id, link: ev.hangoutLink || '', apri: ev.htmlLink || '', inizio: ev.start.dateTime, fine: ev.end.dateTime }
+}
+
+// 23/12, Dre: «permettimi di riprogrammare le call». La call si sposta, non se ne crea un'altra: stesso evento, stesso
+// link, e al lead arriva l'invito con il nuovo orario. Le call prenotate dal sito vivono su Cal.com, che al vecchio orario
+// manderebbe comunque i suoi promemoria: quelle si spostano la'.
+function evento_(d) {
+  const id = String(d.id || ''), email = String(d.email || '').trim().toLowerCase()
+  if (!id || !email) return { perche: 'Non so quale call.' }
+  const ev = (Calendar.Events.list('primary', { iCalUID: id }).items || []).filter(function (x) { return x.status !== 'cancelled' })[0]
+  if (!ev || !ev.start || !ev.start.dateTime) return { perche: 'Questa call non è più nel tuo calendario. Ricarica il Desk.' }
+  if (ev.recurringEventId || ev.recurrence) return { perche: 'È una call che si ripete: cambiala da Google Calendar.' }
+  const sua = (ev.attendees || []).some(function (x) { return String(x.email || '').toLowerCase() === email })
+  if (!sua) return { perche: 'Questa call non è con ' + email + '.' }
+  return { ev: ev }
+}
+function calcom_(ev) {
+  const m = String(ev.description || '').match(/cal\.com\/(?:booking|reschedule)\/([A-Za-z0-9]{8,})/)
+  return m ? m[1] : ''
+}
+function cal_(uid, azione, corpo) {
+  const r = UrlFetchApp.fetch('https://api.cal.com/v2/bookings/' + uid + '/' + azione, { method: 'post', contentType: 'application/json',
+    muteHttpExceptions: true, headers: { 'cal-api-version': '2026-02-25' }, payload: JSON.stringify(corpo) })
+  return { codice: r.getResponseCode(), ok: r.getResponseCode() < 300 }
+}
+const CAL_MUTO = 'Cal.com non risponde: non ho cambiato niente. Riprova tra poco.'
+/** Cal.com ha capito e ha detto no (orario occupato, prenotazione non piu' valida). Il resto e' un guasto: si riprova. */
+function rifiuta_(r) { return [400, 404, 409, 422].indexOf(r.codice) >= 0 }
+
+function sposta_(d) {
+  const inizio = new Date(d.inizio)
+  if (isNaN(inizio.getTime()) || inizio.getTime() < Date.now() - 600000) return { ok: false, perche: 'Scegli un giorno e un\'ora che non sono già passati.' }
+  const t = evento_(d)
+  if (t.perche) return { ok: false, perche: t.perche }
+  const ev = t.ev, vecchio = new Date(ev.start.dateTime)
+  if (Math.abs(vecchio.getTime() - inizio.getTime()) < 60000) return { ok: false, perche: 'La call è già a quell\'ora.' }
+  const uid = calcom_(ev)
+  if (uid) {
+    const r = cal_(uid, 'reschedule', { start: inizio.toISOString() })
+    if (r.ok) return { ok: true, come: 'spostata', inizio: inizio.toISOString() }
+    if (!rifiuta_(r)) return { ok: false, perche: CAL_MUTO }
+    // quell'orario su Cal.com non si puo' prenotare: invito nuovo da Google, e solo dopo si toglie quello vecchio
+    const n = imposta_(d)
+    if (!n.ok) return n
+    const via = vecchio.getTime() < Date.now() || togli_(ev, uid, 'Spostata: il nuovo orario è nell\'invito arrivato a parte.')
+    return { ok: true, come: 'nuova', id: n.id, link: n.link, apri: n.apri, inizio: n.inizio, resta: !via }
+  }
+  const durata = new Date(ev.end.dateTime).getTime() - vecchio.getTime()
+  const e = Calendar.Events.patch({
+    start: { dateTime: inizio.toISOString(), timeZone: 'Europe/Rome' },
+    end: { dateTime: new Date(inizio.getTime() + durata).toISOString(), timeZone: 'Europe/Rome' },
+  }, 'primary', ev.id, { sendUpdates: 'all' })
+  return { ok: true, come: 'spostata', inizio: e.start.dateTime }
+}
+
+/** Toglie la call dal calendario e avvisa chi c'era. Vero se e' andata. */
+function togli_(ev, uid, motivo) {
+  if (uid) {
+    const r = cal_(uid, 'cancel', { cancellationReason: motivo })
+    if (r.ok) return true // l'evento in Google lo toglie Cal.com
+    if (!rifiuta_(r)) return false
+  }
+  Calendar.Events.remove('primary', ev.id, { sendUpdates: 'all' })
+  return true
+}
+
+function annulla_(d) {
+  const t = evento_(d)
+  if (t.perche) return { ok: false, perche: t.perche }
+  if (new Date(t.ev.start.dateTime).getTime() < Date.now()) return { ok: false, perche: 'Questa call è già cominciata.' }
+  return togli_(t.ev, calcom_(t.ev), 'Annullata da Studio Galilei.') ? { ok: true } : { ok: false, perche: CAL_MUTO }
 }
 
 function leggi_() {

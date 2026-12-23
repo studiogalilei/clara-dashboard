@@ -70,7 +70,12 @@ export function confronta(viste: Vista[], eventi: Evento[], lead: LeadCal[], ade
     if (!futuro(ev.inizio)) continue;
     // Cal.com, quando uno sposta, cancella l'invito e ne fa uno nuovo: stessa persona, quindi e' uno spostamento
     const i = sparite.findIndex((x) => esterni(ev).includes(x.email));
-    if (i >= 0) { spostata(ev, sparite.splice(i, 1)[0]); continue; }
+    if (i >= 0) {
+      const v = sparite.splice(i, 1)[0];
+      // stessa ora: l'ha spostata Dre dal Desk (desk-call ha gia' segnato il nuovo orario), non e' una novita'
+      if (!stessaOra(v.inizio, ev.inizio)) spostata(ev, v);
+      continue;
+    }
     const l = leadDi(ev);
     const aggiungi = l ? undefined : daAggiungere(ev, note) ?? undefined;
     if (!l && !aggiungi) continue;
@@ -79,6 +84,9 @@ export function confronta(viste: Vista[], eventi: Evento[], lead: LeadCal[], ade
     out.push({ tipo: "nuova", ev, lead: l, aggiungi, stato, zitta: DAL_DESK.test(ev.titolo) });
   }
   for (const v of sparite) {
+    // ne resta un'altra in arrivo con la stessa persona: tolta la vecchia dopo aver fissato la nuova. Non ha annullato niente
+    const altra = eventi.find((ev) => futuro(ev.inizio) && esterni(ev).includes(v.email));
+    if (altra) { spostata(altra, v); continue; }
     const l = perMail.get(v.email);
     // il lead torna in cima a Oggi: c'e' da fissarne un'altra
     out.push({ tipo: "annullata", vista: v, lead: l, data: l && stessaOra(l.data, v.inizio) ? adesso.toISOString() : undefined });

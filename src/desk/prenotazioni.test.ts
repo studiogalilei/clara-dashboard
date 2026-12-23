@@ -39,6 +39,19 @@ describe('chi sposta o annulla', () => {
   it('Cal.com fa un invito nuovo: e\' uno spostamento, non una disdetta piu\' una prenotazione', () => {
     expect(confronta(prima, [ev('2', 'a@b.it', H)], l, adesso)).toMatchObject([{ tipo: 'spostata', da: G }])
   })
+  it('spostata da Dre con il Desk: desk-call ha gia\' segnato il nuovo orario, niente notifica', () => {
+    const segnata = prima.map((v) => ({ ...v, inizio: H }))
+    const suo = [lead('a@b.it', 'Call conoscitiva', H)]
+    expect(confronta(segnata, [ev('1', 'a@b.it', H)], suo, adesso)).toEqual([])
+    expect(confronta(segnata, [ev('nuovo-id-di-cal', 'a@b.it', H)], suo, adesso)).toEqual([])
+  })
+  it('annullata da Dre con il Desk: tolta dalla fotografia, niente notifica', () => {
+    expect(confronta([], [], l, adesso)).toEqual([])
+  })
+  it('fissata la nuova e tolta la vecchia (23/12): e\' uno spostamento, non una disdetta', () => {
+    const due = [ev('1', 'a@b.it', G), ev('2', 'a@b.it', H, 'Call conoscitiva · Studio Galilei')]
+    expect(confronta(fotografa(due, l), [due[1]], l, adesso)).toMatchObject([{ tipo: 'spostata', da: G, data: H }])
+  })
   it('un promemoria di Dre non si tocca', () => {
     const suo = [lead('a@b.it', 'Call conoscitiva', '2026-12-24T09:00:00+01:00')]
     expect(confronta(prima, [ev('1', 'a@b.it', H)], suo, adesso)[0]).toMatchObject({ data: undefined })

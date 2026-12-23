@@ -40,7 +40,7 @@ const demoScrivi = (p: Progetto[]) => localStorage.setItem(DEMO, JSON.stringify(
 // in demo: Dre, oppure (con ?demo=persona) la persona a cui passa i clienti
 const DEMO_LEI = 'collaboratore@esempio.it'
 const DEMO_IO = typeof location !== 'undefined' && /[?&]demo=persona\b/.test(location.search) ? DEMO_LEI : 'demo@studiogalilei.com'
-const DEMO_PERSONE: Persona[] = [{ email: DEMO_LEI, nome: 'Collaboratore', esterno: true }]
+const DEMO_PERSONE: Persona[] = [{ email: DEMO_LEI, nome: 'Collaboratore', esterno: true }, { email: 'seconda@esempio.it', nome: 'Seconda persona', esterno: true }]
 const adesso = () => new Date().toISOString()
 const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
 function demoCambia(id: string, f: (p: Progetto) => void) {

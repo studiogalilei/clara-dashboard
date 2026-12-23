@@ -11,9 +11,11 @@ import { useAvviso, useDati } from '../ui/uso'
 import { Foglio } from './Linkedin'
 import Notifiche from './Notifiche'
 import PostIt from './PostIt'
-import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, propostaCall, testoNuovo, type Messaggio } from './regoleChat'
+import LaCall, { type Cambia } from './LaCall'
+import { Griglia, Sezione } from './pezziLead'
+import { LINK_CAL, apriWhatsapp, dalModulo, giorno, messaggi, testoNuovo, type Messaggio } from './regoleChat'
 import { leggiInviati, segnaInviato } from './datiChat'
-import { TIPI_CALL, aggancia, chiaveLead, daFissare, impostaCall, calendarioRicordato, inCall, leggiCalendario, trova, type LeadPiu, type TipoCall } from './datiCall'
+import { aggancia, chiaveLead, daFissare, daSolo, calendarioRicordato, inCall, leggiCalendario, trova, type LeadPiu } from './datiCall'
 import { blocchi, momento, nuovoOrdine, type Giorno } from './blocchi'
 import { PUNTO, TONO, nomeStato } from './stati'
 import { PASSI, leggiVisti, leggiVolte, nonRisponde, scaduta, segnaVolte, traGiorni } from './rimandi'
@@ -24,7 +26,7 @@ import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
 import { REFERENTE, doppioniDi, eDoppione, leggiInfo, leggiReferente, leggiScheda, linkGranolaTutti, mailValida, salvaInfo, siPuoCercare, sitoDi, testoScheda, voceReferente, type Voce } from './datiInfo'
 import { leggiPrenotazioni, prenotazioneDi } from './datiPrenotazioni'
 import {
-  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
+  CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, giornoOra, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
   type Campi, type Lead as LeadT, type Nuovo, type Stato,
 } from './datiLead'
 
@@ -84,8 +86,9 @@ function Gesti({ l }: { l: LeadPiu }) {
   )
 }
 
-/** Ha scelto l'orario da solo: lo dice il foglio («Call dal calendario») o la prenotazione arrivata dal sito. */
-const haPrenotato = (l: LeadPiu) => l.calendario || !!l.prenotazione
+/** Ha scelto l'orario da solo: lo dicono il foglio («Call dal calendario»), la prenotazione dal sito o l'invito di Cal.com.
+ *  23/12: prima bastava avere una call in calendario, e «Prenotata online» usciva anche su quelle fissate da Dre. */
+const haPrenotato = (l: LeadPiu) => l.calendario || !!l.prenotazione || !!(l.call && daSolo(l.call))
 
 function Carta({ l, cal, apri, azione, nota, promemoria, rif, stile, maniglia, preso }: {
   l: LeadPiu; cal: boolean; apri: () => void; azione?: React.ReactNode; nota?: string
@@ -146,38 +149,6 @@ function CartaSpostabile(p: React.ComponentProps<typeof Carta>) {
   )
 }
 
-const SPUNTA = 'M20 6L9 17l-5-5'
-
-/** Una scelta fra poche voci, a griglia: tocchi e basta. Quella scelta ha il suo colore e la spunta. */
-function Griglia<T extends string>({ valori, scelto, cambia, toni, punti, destra }: {
-  valori: readonly T[]; scelto: string; cambia: (v: T) => void; toni?: Partial<Record<T, string>>; punti?: Partial<Record<T, string>>
-  /** voci da tenere in colonna a destra; le altre scendono a sinistra nel loro ordine (Dre 9/12: la pipeline a sinistra) */
-  destra?: readonly T[]
-}) {
-  if (destra) {
-    const sinistra = valori.filter((v) => !destra.includes(v))
-    return (
-      <div className="grid grid-cols-2 items-start gap-1.5">
-        <div className="flex flex-col gap-1.5">{sinistra.map(voce)}</div>
-        <div className="flex flex-col gap-1.5">{destra.map(voce)}</div>
-      </div>
-    )
-  }
-  return <div className="grid grid-cols-2 gap-1.5">{valori.map(voce)}</div>
-
-  function voce(v: T) {
-    const si = v === scelto
-    return (
-      <button key={v} type="button" aria-pressed={si} onClick={() => cambia(v)}
-              className={`flex min-h-11 items-center gap-2 rounded-[10px] px-3 py-2 text-left text-[14.5px] font-semibold leading-tight transition-colors duration-150 ${si ? (toni?.[v] ?? 'bg-noi-fondo text-noi-testo ring-1 ring-noi-bordo') : 'bg-velo text-inchiostro hover:bg-bordo'}`}>
-        {punti?.[v] && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${punti[v]}`} />}
-        <span className="min-w-0 flex-1">{nomeStato(v)}</span>
-        {si && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true"><path d={SPUNTA} /></svg>}
-      </button>
-    )
-  }
-}
-
 /** Tre voci in fila, come un interruttore: per chi lo segue. Toccare quella scelta la toglie. */
 function Segmenti<T extends string>({ valori, scelto, cambia }: { valori: readonly T[]; scelto: string; cambia: (v: T) => void }) {
   return (
@@ -192,21 +163,6 @@ function Segmenti<T extends string>({ valori, scelto, cambia }: { valori: readon
   )
 }
 
-function Sezione({ titolo, children }: { titolo: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-6 first:mt-0">
-      <h3 className="mb-2 text-[13.5px] font-bold text-inchiostro">{titolo}</h3>
-      {children}
-    </section>
-  )
-}
-
-const giornoOra = (iso: string) => {
-  const d = new Date(iso)
-  const g = d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'long' })
-  return `${g.charAt(0).toUpperCase()}${g.slice(1)}, ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
-}
-
 /** Scorciatoie per la data: un tocco invece del calendario. */
 function scorciatoie(): Array<{ nome: string; d: Date }> {
   const tra = (giorni: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); d.setHours(h, m, 0, 0); return d }
@@ -219,94 +175,45 @@ function scorciatoie(): Array<{ nome: string; d: Date }> {
   ]
 }
 
-/** 22/12, Dre: «Imposta call». Tipo, giorno e ora; premi e al lead arriva l'invito con il Meet, senza aprire il calendario.
- *  L'invito parte solo dal tasto: e' il clic di Dre a decidere. */
-function ImpostaCall({ l, salva, fatto }: { l: LeadPiu; salva: (c: Campi) => void; fatto: () => void }) {
-  const [aperto, setAperto] = useState(false)
-  const [tipo, setTipo] = useState<TipoCall>(l.stato === 'Call offerta' || l.stato === 'Offerte da preparare' ? 'proposta' : l.stato === 'Follow-up' ? 'allineamento' : 'conoscitiva')
-  const [quando, setQuando] = useState(() => perInput((l.data && new Date(l.data) > new Date() ? new Date(l.data) : propostaCall(new Date())).toISOString()))
-  const [stato, setStato] = useState<'pronto' | 'invio' | 'ok' | 'errore'>('pronto')
-  const [messaggio, setMessaggio] = useState('')
-  const t = TIPI_CALL.find((x) => x.tipo === tipo)!
-  const nomi = Object.fromEntries(TIPI_CALL.map((x) => [x.nome, x.tipo])) as Record<string, TipoCall>
-  const imposta = async () => {
-    if (stato === 'invio') return
-    setStato('invio')
-    try {
-      const r = await impostaCall(l, tipo, new Date(quando))
-      salva({ ...(t.stato ? { stato: t.stato } : {}), data: r.inizio })
-      setStato('ok')
-      setMessaggio(`Invito mandato a ${l.email}: ${t.nome}, ${giornoOra(r.inizio)}.`)
-      fatto()
-    } catch (e) {
-      setStato('errore')
-      setMessaggio(e instanceof Error ? e.message : 'Non sono riuscito a impostare la call.')
-    }
-  }
-  if (!aperto) {
-    return (
-      <button type="button" onClick={() => { setAperto(true); setStato('pronto') }}
-              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] text-[14px] font-semibold text-blu-scuro hover:underline">
-        <Icona nome="piu" className="h-4 w-4" /> Imposta call con invito
-      </button>
-    )
-  }
-  return (
-    <Sezione titolo="Imposta call">
-      <div className="rounded-xl border border-bordo p-3">
-        <Griglia valori={TIPI_CALL.map((x) => x.nome)} scelto={t.nome} cambia={(n) => setTipo(nomi[n])} />
-        <label className="mt-3 block text-[14px] font-semibold text-inchiostro">Giorno e ora
-          <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)}
-                 className="mt-1 block min-h-11 w-full rounded-[10px] border border-bordo bg-white px-3 text-[16px] text-inchiostro focus:border-blu-scuro focus:outline-none" />
-        </label>
-        <p className="mt-2 text-[13.5px] text-inchiostro">
-          {l.email ? <>Dura {t.minuti} minuti. A <b>{l.email}</b> arriva l’invito «{t.nome} · Studio Galilei» con il link Meet.</> : <b className="text-no-testo">Manca la mail del lead: aggiungila nel foglio prima di impostare la call.</b>}
-        </p>
-        {stato === 'ok' && <p role="status" className="mt-2 rounded-[10px] bg-ok-fondo px-3 py-2 text-[14px] font-semibold text-ok-testo">{messaggio}</p>}
-        {stato === 'errore' && <p role="alert" className="mt-2 rounded-[10px] bg-no-fondo px-3 py-2 text-[14px] font-semibold text-no-testo">{messaggio}</p>}
-        <div className="mt-3 flex gap-2">
-          {stato !== 'ok' && (
-            <button type="button" onClick={() => { void imposta() }} disabled={!l.email || !quando || stato === 'invio'}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-navy px-4 text-[15px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">
-              {stato === 'invio' ? 'Mando l’invito…' : 'Imposta e manda l’invito'}
-            </button>
-          )}
-          <button type="button" onClick={() => setAperto(false)} className="inline-flex min-h-11 items-center rounded-[10px] bg-velo px-4 text-[15px] font-semibold text-inchiostro hover:bg-bordo">
-            {stato === 'ok' ? 'Chiudi' : 'Annulla'}
-          </button>
-        </div>
-      </div>
-    </Sezione>
-  )
-}
-
-/** 22/12, Dre: «un pulsante condividi: arriva alla sua parte, cosi' vede questi contatti e scrive le note». Le persone
- *  a cui passarlo stanno nel database (desk_collaboratori). */
-function Condividi({ l }: { l: LeadPiu }) {
+// CHI CI LAVORA (22/12, Dre: «un pulsante condividi: arriva alla sua parte»; 23/12: «condividi con… e cartelle hanno lo stesso
+// logo ed e' confusionario»). Un riquadro solo: chi lo segue nella vendita, e chi vede il cliente nei Progetti. Una riga a
+// persona, con la sua iniziale. La cartella di Drive non e' una condivisione: sta nella scheda cliente.
+function ChiCiLavora({ l, salva }: { l: LeadPiu; salva: (c: Campi) => void }) {
   const gente = useDati(leggiPersone)
   const fatti = useDati(leggiCondivisi)
   const [invio, setInvio] = useState<string | null>(null)
-  const [esito, setEsito] = useState<{ ok: boolean; testo: string } | null>(null)
+  const [errore, setErrore] = useState('')
   const gia = fatti.dati?.get(chiaveLead(l)) ?? []
-  const vai = async (email: string, nome: string) => {
+  const vai = async (email: string) => {
     if (invio) return
-    setInvio(email); setEsito(null)
-    try { const voci = await leggiInfo(l.id).catch(() => []); await condividi(l, email, testoScheda(l, leggiScheda(l.scheda ?? ''), voci)); await fatti.rifai(); setEsito({ ok: true, testo: `Condiviso con ${nome}: lo trova in Progetti.` }) } catch (e) { setEsito({ ok: false, testo: e instanceof Error ? e.message : 'Non sono riuscito.' }) }
+    setInvio(email); setErrore('')
+    try { const voci = await leggiInfo(l.id).catch(() => []); await condividi(l, email, testoScheda(l, leggiScheda(l.scheda ?? ''), voci)); await fatti.rifai() } catch (e) { setErrore(e instanceof Error ? e.message : 'Non sono riuscito.') }
     setInvio(null)
   }
-  if (!gente.dati?.length) return null
   return (
-    <div className="mt-2">
-      <div className="flex flex-wrap gap-2">
-        {gente.dati.map((x) => gia.includes(x.email)
-          ? <span key={x.email} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-ok-fondo px-3 text-[15px] font-semibold text-ok-testo"><Icona nome="ok" className="h-5 w-5" /> Condiviso con {x.nome}</span>
-          : <button key={x.email} type="button" onClick={() => { void vai(x.email, x.nome) }} disabled={!!invio}
-                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-velo px-3 text-[15px] font-semibold text-inchiostro hover:bg-bordo disabled:opacity-50">
-              <Icona nome="cartella" className="h-5 w-5" /> {invio === x.email ? 'Condivido…' : `Condividi con ${x.nome}`}
-            </button>)}
+    <Sezione titolo="Chi ci lavora">
+      <div className="overflow-hidden rounded-[12px] border border-bordo">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5">
+          <span className="text-[14.5px] text-inchiostro">Lo segue</span>
+          <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
+        </div>
+        {!!gente.dati?.length && <p className="border-t border-bordo bg-velo/60 px-3 py-2 text-[13.5px] font-semibold text-inchiostro">Chi lo vede nei Progetti</p>}
+        {gente.dati?.map((x) => {
+          const si = gia.includes(x.email)
+          return (
+            <div key={x.email} className="flex min-h-[56px] items-center gap-3 border-t border-bordo px-3 py-1.5">
+              <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy text-[13.5px] font-bold text-white">{x.nome.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-inchiostro">{x.nome}</span>
+              {!fatti.dati ? null : si
+                ? <span className="inline-flex min-h-11 items-center gap-1.5 text-[14px] font-semibold text-ok-testo"><Icona nome="ok" className="h-[18px] w-[18px]" />Lo vede</span>
+                : <button type="button" onClick={() => { void vai(x.email) }} disabled={!!invio} aria-label={`Condividi con ${x.nome}`}
+                          className="min-h-11 rounded-[10px] bg-velo px-3.5 text-[14px] font-semibold text-inchiostro hover:bg-bordo disabled:opacity-50">{invio === x.email ? 'Condivido…' : 'Condividi'}</button>}
+            </div>
+          )
+        })}
       </div>
-      {esito && <p role={esito.ok ? 'status' : 'alert'} className={`mt-2 rounded-[10px] px-3 py-2.5 text-[14.5px] font-semibold ${esito.ok ? 'bg-ok-fondo text-ok-testo' : 'bg-no-fondo text-no-testo'}`}>{esito.testo}</p>}
-    </div>
+      {(errore || fatti.errore) && <p role="alert" className="mt-2 rounded-[10px] bg-no-fondo px-3 py-2.5 text-[14px] font-semibold text-no-testo">{errore || fatti.errore}</p>}
+    </Sezione>
   )
 }
 
@@ -363,6 +270,8 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
         </span>
       )]
     }),
+    ['Telefono', l.telefono && <span key="tel" className="select-all">{l.telefono}</span>],
+    ['Email', l.email && <span key="mail" className="select-all break-all">{l.email}</span>],
     ['Azienda', (a?.trovata && a.ragione) || l.azienda],
     ['Sito', sito && <a key="sito" href={`https://${sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline underline-offset-2">{sito}</a>],
     ['Dove', dove],
@@ -378,12 +287,19 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
         {togliVoce(v)}
       </span>
     )]),
+    ['Cartella', l.cartella && <a key="cartella" href={l.cartella} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-blu-scuro underline underline-offset-2"><Icona nome="cartella" className="h-4 w-4" />Apri su Drive</a>],
+    ['Arrivato', [l.arrivato && giornoOra(l.arrivato), l.da_dove].filter(Boolean).join(', ')],
   ]
+  // quello che ha scritto lui, nel modulo o prenotando dal sito: un posto solo
+  const scritto: Array<[string, string]> = [
+    ['Cosa gli fa perdere tempo', l.problema],
+    ['Partenze in alta stagione', l.partenze],
+    ...(l.prenotazione?.risposte ?? []).map((v): [string, string] => [v.etichetta, v.valore]),
+  ]
+  const haScritto = scritto.filter(([, v]) => v)
   return (
-    <section aria-label="Scheda cliente" className="mb-4 rounded-[12px] border border-bordo">
-      <div className="flex items-center justify-between gap-2 border-b border-bordo px-3 py-2">
-        <h3 className="text-[13.5px] font-bold text-inchiostro">Scheda cliente</h3>
-      </div>
+    <Sezione titolo="Scheda cliente">
+    <div className="overflow-hidden rounded-[12px] border border-bordo">
       <dl className="divide-y divide-bordo text-[14.5px]">
         {righe.filter(([, v]) => v).map(([k, v], i) => (
           <div key={`${k}-${i}`} className="grid grid-cols-[92px_1fr] gap-2 px-3 py-2">
@@ -433,7 +349,22 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
           ))}
         </div>
       )}
-    </section>
+      {(haScritto.length > 0 || l.prenotazione) && (
+        <>
+          <p className="border-t border-bordo bg-velo/60 px-3 py-2 text-[13.5px] font-semibold text-inchiostro">Cosa ci ha scritto lui</p>
+          <dl className="divide-y divide-bordo border-t border-bordo text-[14.5px]">
+            {haScritto.map(([k, v]) => (
+              <div key={k} className="px-3 py-2">
+                <dt className="text-[13px] text-tenue">{k}</dt>
+                <dd className="break-words font-semibold text-inchiostro">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {l.prenotazione && !l.prenotazione.risposte.length && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">Ha prenotato dal sito senza rispondere alle domande veloci: chiedile in call.</p>}
+        </>
+      )}
+    </div>
+    </Sezione>
   )
 }
 
@@ -456,37 +387,6 @@ function Doppioni({ l, altri, togli, apri }: { l: LeadPiu; altri: LeadPiu[]; tog
         <button type="button" onClick={() => apri(o.id)} className="min-h-10 rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’altro</button>
       </div>
     </div>
-  )
-}
-
-// 23/12, Dre: «ha prenotato una call dal sito lasciando le info e tutto: collegamelo in modo che abbia le informazioni li'».
-// Subito sotto la scheda cliente: che ha prenotato lui, e quello che ha scritto e toccato sul sito.
-function DalSito({ l }: { l: LeadPiu }) {
-  if (!haPrenotato(l)) return null
-  const p = l.prenotazione
-  const righe: Array<[string, string]> = [
-    ...(l.problema ? [['Dal modulo', l.problema] as [string, string]] : []),
-    ...(l.partenze ? [['Partenze in alta stagione', l.partenze] as [string, string]] : []),
-    ...(p?.risposte ?? []).map((v): [string, string] => [v.etichetta, v.valore]),
-  ]
-  return (
-    <section aria-label="Prenotata online" className="mb-4 overflow-hidden rounded-[12px] border border-navy">
-      <div className="bg-navy px-3 py-2 text-white">
-        <h3 className="text-[14px] font-bold">Call prenotata online</h3>
-        {l.call && <p className="text-[13.5px]">{giornoOra(l.call.inizio)}</p>}
-      </div>
-      {righe.length > 0 && (
-        <dl className="divide-y divide-bordo text-[14.5px]">
-          {righe.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[130px_1fr] gap-2 px-3 py-2">
-              <dt className="text-[13px] text-tenue">{k}</dt>
-              <dd className="min-w-0 break-words font-semibold text-inchiostro">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {!p?.risposte.length && <p className={`px-3 py-2 text-[13.5px] text-inchiostro ${righe.length ? 'border-t border-bordo' : ''}`}>Nessuna risposta alle domande veloci: chiedile in call.</p>}
-    </section>
   )
 }
 
@@ -523,13 +423,16 @@ function NotaVeloce({ nota, salva, daSalvare }: { nota: string; salva: (v: strin
   )
 }
 
-function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; volte: number; senzaRisposta: () => void; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
+function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, cambiaCal, altri, apri }: { l: LeadPiu; volte: number; senzaRisposta: () => void; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; cambiaCal: Cambia; altri: LeadPiu[]; apri: (id: string) => void }) {
   // quello che Dre sta scrivendo e non e' ancora salvato: null = si mostra la nota del foglio
   const daSalvare = useRef<string | null>(null)
   const esci = () => { if (daSalvare.current !== null) salva({ note: daSalvare.current }); chiudi() }
   const call = inCall(l)
   // sempre in vista, anche con una call in calendario (Dre, 22/12): e' il suo promemoria, la call e' un'altra cosa
   const segnata = call && l.call ? l.richiamo ?? '' : l.data
+  // 23/12, Dre: «mettimi in ordine quella parte». Con la call fissata «Quando lo senti» resta chiuso: due date vicine confondono
+  const [promemoria, setPromemoria] = useState(false)
+  const chiusoIlQuando = !!l.call && !l.richiamo && !promemoria
   const titoloData = call && !cal ? 'Quando è la call' : l.stato === 'Offerte da preparare' ? 'Entro quando' : l.stato === 'Follow-up' ? 'Quando lo ricontatti' : chiuso(l) ? 'Data' : 'Quando lo senti'
   // le due offerte si preparano in 48 ore (funnel, passo 05): scegliendo lo stato la scadenza si mette da sola
 // 23/12: lo stesso per i rimandi. Follow-up senza un giorno futuro torna tra 3 giorni; Non risponde ha il suo ritmo
@@ -547,13 +450,13 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
     <Foglio titolo={nomi.grande} sotto={sotto} chiudi={esci}>
       <NotaVeloce nota={l.note} salva={(note) => salva({ note })} daSalvare={daSalvare} />
       <Doppioni l={l} altri={altri} togli={(c) => { salva(c); chiudi() }} apri={apri} />
-      <SchedaCliente l={l} />
-      <DalSito l={l} />
       <div className="grid grid-cols-3 gap-2">
         {l.telefono && <a href={`tel:${l.telefono.replace(/\s/g, '')}`} className={`${tasto} bg-navy text-white hover:bg-navy-scuro`}><Icona nome="telefono" className="h-5 w-5" />Chiama</a>}
         {l.telefono && <a href={whatsapp(l.telefono)} target="_blank" rel="noreferrer" className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="whatsapp" className="h-5 w-5" />WhatsApp</a>}
         {l.email && <a href={`mailto:${l.email}`} className={`${tasto} bg-velo text-inchiostro hover:bg-bordo`}><Icona nome="mail" className="h-5 w-5" />Email</a>}
       </div>
+
+      {(!chiuso(l) || l.call) && <LaCall key={l.id} l={l} cal={cal} salva={salva} cambia={cambiaCal} />}
 
       <Sezione titolo="Stato">
         <Griglia valori={STATI} destra={USCITE} scelto={l.stato} toni={TONO} punti={PUNTO} cambia={scegli} />
@@ -575,6 +478,11 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
         </Sezione>
       )}
 
+      {chiusoIlQuando ? (
+        <button type="button" onClick={() => setPromemoria(true)} className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[14px] font-semibold text-blu-scuro hover:underline">
+          <Icona nome="piu" className="h-4 w-4" />Segnati di risentirlo in un altro momento
+        </button>
+      ) : (
       <Sezione titolo={titoloData}>
         {/* la riga si tocca e si apre il calendario del telefono: niente campo che esce dai bordi */}
         <label className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] bg-velo px-3 hover:bg-bordo">
@@ -602,42 +510,10 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
                   className="mt-1 inline-flex min-h-11 items-center text-[14px] font-semibold text-blu-scuro hover:underline">Fatto, togli il promemoria</button>
         )}
       </Sezione>
-
-      {!chiuso(l) && <ImpostaCall key={l.id} l={l} salva={salva} fatto={ricaricaCal} />}
-      <Condividi l={l} />
-
-      {l.cartella && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {l.cartella && <a href={l.cartella} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] bg-velo px-3 text-[14px] font-semibold text-inchiostro hover:bg-bordo"><Icona nome="cartella" className="h-4 w-4" />Cartella</a>}
-        </div>
       )}
 
-      {l.call && (
-        <Sezione titolo="In calendario">
-          <div className="rounded-[10px] border border-ok-bordo bg-ok-fondo px-3 py-2.5">
-            <p className="text-[15.5px] font-semibold text-ok-testo">{giornoOra(l.call.inizio)}</p>
-            <p className="text-[14px] text-inchiostro">{l.call.titolo}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {l.call.link && <a href={l.call.link} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-navy px-3 text-[14px] font-semibold text-white hover:bg-navy-scuro">Entra nella call</a>}
-              {l.call.apri && <a href={l.call.apri} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-[10px] bg-white px-3 text-[14px] font-semibold text-inchiostro ring-1 ring-bordo hover:ring-tenue">Apri l’invito</a>}
-            </div>
-            <p className="mt-2 text-[13.5px] text-inchiostro">Per spostarla, sposta l’invito in Google Calendar: il Desk si aggiorna da solo.</p>
-          </div>
-        </Sezione>
-      )}
-
-      {call && cal && !l.call && (
-        <Sezione titolo="In calendario">
-          <div className="rounded-[10px] border border-no-bordo bg-no-fondo px-3 py-2.5">
-            <p className="text-[15px] font-semibold text-no-testo">Nessun invito in calendario per {l.email || 'questo lead'}.</p>
-            <p className="mt-1 text-[14px] text-inchiostro">Usa «Imposta call con invito» qui sopra: l’invito parte da solo.</p>
-          </div>
-        </Sezione>
-      )}
-
-      <Sezione titolo="Chi lo segue">
-        <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
-      </Sezione>
+      <SchedaCliente l={l} />
+      <ChiCiLavora l={l} salva={salva} />
 
       {l.domande && (
         <Sezione titolo="La scheda di Clara">
@@ -646,27 +522,6 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
               <div key={k} className="px-3 py-2.5">
                 <dt className="text-[13px] text-tenue">{k}</dt>
                 <dd className="whitespace-pre-line break-words text-inchiostro">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </Sezione>
-      )}
-
-      {(l.problema || l.partenze || l.telefono || l.email || l.da_dove) && (
-        <Sezione titolo="Dal modulo">
-          <dl className="divide-y divide-bordo rounded-[10px] border border-bordo text-[14.5px]">
-            {[
-              // chi ha prenotato da solo li ha gia' in alto (DalSito)
-              ['Cosa gli fa perdere tempo', haPrenotato(l) ? '' : l.problema],
-              ['Partenze in alta stagione', haPrenotato(l) ? '' : l.partenze],
-              ['Telefono', l.telefono],
-              ['Email', l.email],
-              ['Da dove', l.da_dove],
-              ['Arrivato', l.arrivato ? giornoOra(l.arrivato) : ''],
-            ].filter(([, v]) => v).map(([k, v]) => (
-              <div key={k} className="px-3 py-2.5">
-                <dt className="text-[13px] text-tenue">{k}</dt>
-                <dd className="select-all break-words font-semibold text-inchiostro">{v}</dd>
               </div>
             ))}
           </dl>
@@ -816,6 +671,11 @@ export default function Lead({ vista, daAprire, aperta }: { vista: string; daApr
   const [calVecchio] = useState(calendarioRicordato)
   const cal = calendario.dati ?? calVecchio
   const calPronto = !!cal
+  // spostata o annullata: si vede subito, poi arriva il calendario vero (ci mette qualche secondo)
+  const cambiaCal: Cambia = (come) => {
+    calendario.setDati((d) => { const c = d ?? calVecchio; return c && { ...c, call: come(c.call).sort((a, b) => new Date(a.inizio).getTime() - new Date(b.inizio).getTime()) } })
+    void calendario.rifai()
+  }
   const ora = new Date()
   // 21/12, strada A: le date delle call vengono dal calendario (datiCall.ts, aggancia)
   // i doppioni tolti (Perso, nota «Doppione di …») non si vedono piu'
@@ -981,7 +841,7 @@ export default function Lead({ vista, daAprire, aperta }: { vista: string; daApr
 
       {errore && !!tutti.length && <p className="mt-3 text-[13.5px] text-tenue">Non riesco a leggere il foglio adesso: vedi l’ultima lista.</p>}
 
-      {lead && <Scheda key={lead.id} l={lead} volte={quante(lead)} senzaRisposta={() => senzaRisposta(lead)} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} ricaricaCal={() => { void calendario.rifai() }} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
+      {lead && <Scheda key={lead.id} l={lead} volte={quante(lead)} senzaRisposta={() => senzaRisposta(lead)} altri={doppioniDi(lead, tutti)} apri={setAperto} cal={calPronto} cambiaCal={cambiaCal} salva={(c) => salva(lead.id, c)} chiudi={() => setAperto(null)} />}
       {nuovo && <NuovoLead crea={crea} chiudi={() => setNuovo(false)} />}
       {avviso}
     </div>

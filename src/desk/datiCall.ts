@@ -2,8 +2,7 @@
 // la leggiamo dal calendario di Dre (funzione desk-call, script scripts/apps-script/desk-call.gs)
 // 22/12, Dre: «non c'e' piu' Andrei, solo io e chi fa i progetti; io faccio le call e i progetti». Una vista sola, la sua.
 // e la agganciamo al lead tramite la mail dell'invitato. Dallo stesso giro arrivano il codice PS e la cartella su Drive.
-// Il Desk non crea, non sposta e non cancella eventi: «Fissa call» apre Google Calendar gia' compilato, l'ultimo click
-// resta di Dre.
+// Il Desk crea, sposta e annulla le call solo dai tasti della scheda (LaCall.tsx): e' il clic di Dre a decidere.
 import { demo, supabase } from '../lib/supabase'
 import type { Lead } from './datiLead'
 import { propostaCall } from './regoleChat'
@@ -38,6 +37,8 @@ export interface LeadPiu extends Lead {
   scheda?: string
   domande?: string
   call?: Call
+  /** le altre call in arrivo dello stesso lead: di solito nessuna */
+  altre?: Call[]
   /** l'ultima call gia' passata (il calendario si legge fino a 7 giorni indietro) */
   fatta?: string
   /** la data del foglio, quando `data` viene dal calendario */
@@ -86,11 +87,11 @@ export function aggancia(lista: Lead[], cal: DatiCal | null, ora = new Date()): 
   const pros = new Map(cal.prospect.map((p) => [p.chiave, p]))
   return lista.map((l) => {
     const email = (l.email || '').trim().toLowerCase()
-    const call = email ? prossime.find((c) => c.ospiti.some((o) => o.email === email)) : undefined
+    const [call, ...altre] = email ? prossime.filter((c) => c.ospiti.some((o) => o.email === email)) : []
     const p = pros.get(chiaveLead(l))
-    const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call,
+    const piu: LeadPiu = { ...l, codice: p?.codice, cartella: p?.cartella, scheda: p?.scheda, domande: p?.domande, call, altre,
       fatta: email ? cal.call.filter((c) => !inArrivo(c, ora) && c.ospiti.some((o) => o.email === email)).at(-1)?.inizio : undefined }
-    if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, calendario: true, dataFoglio: l.data, richiamo: segnatoDaDre(l, call) ? l.data : undefined })
+    if (call && inCall(l)) Object.assign(piu, { data: call.inizio, link: call.link || l.link, dataFoglio: l.data, richiamo: segnatoDaDre(l, call) ? l.data : undefined })
     return piu
   })
 }
@@ -109,6 +110,11 @@ export function trova(l: LeadPiu, q: string): boolean {
   if (!t) return true
   return [titoli(l).grande, l.nome, l.azienda, l.email, l.telefono].some((x) => (x || '').toLowerCase().includes(t))
 }
+
+/** L'ha prenotata lui, dal sito o dal link del calendario: l'invito lo scrive Cal.com con questo titolo. */
+export const daSolo = (c: Call) => /ora di analisi between|chiamata conoscitiva\s*\(/i.test(c.titolo)
+/** Come si chiama la call nel Desk, qualunque titolo abbia l'invito. */
+export const nomeCall = (c: Call) => /propost|offert/i.test(c.titolo) ? 'Presentazione proposta' : /allineamento/i.test(c.titolo) ? 'Call di allineamento' : /firma|contratto/i.test(c.titolo) ? 'Firma contratto' : 'Call conoscitiva'
 
 export function daFissare(lista: LeadPiu[], cal: boolean): LeadPiu[] {
   return cal ? lista.filter((l) => (l.stato === 'Call conoscitiva' || l.stato === 'Call offerta') && !l.call) : []
@@ -156,6 +162,7 @@ export function linkGranola(l: Lead): string {
 
 // ---------- demo ----------
 
+let DEMO_CALL: Call[] | undefined
 function demoCalendario(): Promise<DatiCal> {
   const tra = (ms: number) => new Date(Date.now() + ms).toISOString()
   const alle = (g: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + g); d.setHours(h, 0, 0, 0); return d.toISOString() }
@@ -165,11 +172,13 @@ function demoCalendario(): Promise<DatiCal> {
   })
   return new Promise((r) => setTimeout(() => r({
     aggiornato: new Date().toISOString(),
-    call: [
-      ev('e1', 'c@esempio.it', tra(90 * 60_000), 'Paolo Esempio e Studio Galilei, prima ora di analisi'),
+    call: [...(DEMO_CALL ??= [
+      ev('e1', 'c@esempio.it', tra(90 * 60_000), 'Prima ora di analisi between Dramane yigo and Paolo Esempio'),
       ev('e2', 'h@esempio.it', alle(2, 15), 'Elena Esempio e Studio Galilei, prima ora di analisi'),
       ev('e3', 'z@esempio.it', alle(3, 11), 'Zeno Esempio e Studio Galilei, prima ora di analisi'),
-    ],
+      // due call per lo stesso lead: il caso del 23/12
+      ev('e4', 'h@esempio.it', alle(3, 11), 'Call conoscitiva · Studio Galilei'),
+    ])].sort((x, y) => x.inizio.localeCompare(y.inizio)),
     prospect: ['a@esempio.it', 'b@esempio.it', 'c@esempio.it', 'h@esempio.it', 'd@esempio.it', 'e@esempio.it', 'tel:393330000001', 'g@esempio.it']
       .map((chiave, i) => ({ chiave, codice: `PS${String(i + 1).padStart(2, '0')}`, cartella: 'https://drive.google.com/', scheda: 'Esempio Viaggi S.r.l., Paese di Esempio, dal 2012, 6 dipendenti. P.IVA 00000000000.\nTour di gruppo in pullman e gite scolastiche (esempio della demo).\n2024: fatturato 1,2 milioni, utile 40 mila.\nFonte: aziende.it', domande: 'Esempio della demo: come gestite oggi i preventivi?' })),
   }), 300))
@@ -200,22 +209,49 @@ export function testoInvito(tipo: TipoCall, l: Pick<Lead, 'nome'>): string {
   return `${saluto} ${corpo[tipo]} Il link per collegarsi è in questo invito. Se l'orario non le va bene, risponda pure qui e lo spostiamo.\n\nDramane Yigo, Studio Galilei`
 }
 
-export interface CallImpostata { link: string; apri: string; inizio: string }
+async function chiediCall(corpo: Record<string, unknown>): Promise<{ id?: string; link?: string; apri?: string; inizio?: string; come?: string; resta?: boolean }> {
+  const { data, error } = await supabase.functions.invoke('desk-call', { body: corpo })
+  if (error) {
+    let perche = ''
+    try { perche = (await (error as { context?: Response }).context?.json())?.perche ?? '' } catch { /* niente */ }
+    throw new Error(perche || 'Il calendario non ha risposto. Guarda su Google Calendar com’è rimasta la call prima di riprovare.')
+  }
+  if (!data?.ok) throw new Error(data?.perche || 'Il calendario non ha accettato.')
+  return data
+}
+
+export interface CallImpostata { id: string; link: string; apri: string; inizio: string }
 
 export async function impostaCall(l: LeadPiu, tipo: TipoCall, inizio: Date): Promise<CallImpostata> {
   const t = TIPI_CALL.find((x) => x.tipo === tipo)!
   if (demo) {
     await new Promise((r) => setTimeout(r, 500))
-    return { link: 'https://meet.google.com/esempio', apri: '', inizio: inizio.toISOString() }
+    const c: Call = { id: `demo-${Date.now()}`, inizio: inizio.toISOString(), fine: new Date(inizio.getTime() + t.minuti * 60_000).toISOString(), titolo: `${t.nome} · Studio Galilei`, link: 'https://meet.google.com/esempio', apri: 'https://calendar.google.com/', ospiti: [{ email: l.email, risposta: '' }], calendari: [DRE], squadra: [] }
+    DEMO_CALL = [...(DEMO_CALL ?? []), c]
+    return { id: c.id, link: c.link, apri: c.apri, inizio: c.inizio }
   }
-  const { data, error } = await supabase.functions.invoke('desk-call', {
-    body: { azione: 'imposta', tipo, minuti: t.minuti, email: l.email, nome: l.nome, inizio: inizio.toISOString(), descrizione: testoInvito(tipo, l) },
-  })
-  if (error) {
-    let perche = ''
-    try { perche = (await (error as { context?: Response }).context?.json())?.perche ?? '' } catch { /* niente */ }
-    throw new Error(perche || 'Non sono riuscito a impostare la call. Controlla su Google Calendar prima di riprovare.')
+  const data = await chiediCall({ azione: 'imposta', tipo, minuti: t.minuti, email: l.email, nome: l.nome, inizio: inizio.toISOString(), descrizione: testoInvito(tipo, l) })
+  return { id: data.id ?? `nuova-${inizio.toISOString()}`, link: data.link ?? '', apri: data.apri ?? '', inizio: data.inizio ?? inizio.toISOString() }
+}
+
+// ---------- Sposta e Annulla (23/12, Dre: «permettimi di riprogrammare le call») ----------
+
+export interface CallSpostata { inizio: string; /** Cal.com non aveva quell'orario: e' partito un invito nuovo */ nuova: boolean; /** quella vecchia e' ancora in calendario */ resta: boolean }
+
+export async function spostaCall(l: LeadPiu, c: Call, inizio: Date): Promise<CallSpostata> {
+  if (demo) {
+    await new Promise((r) => setTimeout(r, 500))
+    DEMO_CALL = DEMO_CALL?.map((x) => (x.id === c.id ? { ...x, inizio: inizio.toISOString(), fine: new Date(inizio.getTime() + 3_600_000).toISOString() } : x))
+    return { inizio: inizio.toISOString(), nuova: false, resta: false }
   }
-  if (!data?.ok) throw new Error(data?.perche || 'Non sono riuscito a impostare la call.')
-  return { link: data.link ?? '', apri: data.apri ?? '', inizio: data.inizio ?? inizio.toISOString() }
+  const tipo = TIPI_CALL.find((x) => x.nome === nomeCall(c))?.tipo ?? 'conoscitiva'
+  const minuti = Math.round((new Date(c.fine).getTime() - new Date(c.inizio).getTime()) / 60_000)
+  const d = await chiediCall({ azione: 'sposta', id: c.id, email: l.email, nome: l.nome, inizio: inizio.toISOString(), tipo, minuti, descrizione: testoInvito(tipo, l) })
+  return { inizio: d.inizio ?? inizio.toISOString(), nuova: d.come === 'nuova', resta: !!d.resta }
+}
+
+/** `adesso` e' la data che va nel foglio, se il lead resta senza call: serve a non far partire notifiche su quell'ora. */
+export async function annullaCall(l: LeadPiu, c: Call, adesso?: string): Promise<void> {
+  if (demo) { await new Promise((r) => setTimeout(r, 500)); DEMO_CALL = DEMO_CALL?.filter((x) => x.id !== c.id); return }
+  await chiediCall({ azione: 'annulla', id: c.id, email: l.email, ...(adesso ? { lead: l.id, adesso } : {}) })
 }
