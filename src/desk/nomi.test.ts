@@ -20,4 +20,9 @@ describe('azienda in grande, referente sotto', () => {
   it('nome e azienda uguali: una volta sola', () => {
     expect(titoli(l('Esempio Driver di Ugo Esempio', 'Esempio Driver Di Ugo Esempio')).sotto).toBe('')
   })
+  it('nome e cognome scritti come azienda non sono un\'azienda', () => {
+    const l = { nome: 'Mario Rossi Rossi', azienda: 'Mario Rossi', email: 'mario@gmail.com', sito: '' }
+    expect(titoli(l)).toEqual({ grande: 'Mario Rossi Rossi', sotto: '', manca: true })
+    expect(titoli({ ...l, nome: 'Mario Rossi Tour', azienda: 'Rossi Tour' }).grande).toBe('Rossi Tour')
+  })
 })

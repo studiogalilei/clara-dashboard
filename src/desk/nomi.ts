@@ -7,11 +7,15 @@ import type { Lead } from './datiLead'
 type Chi = Pick<Lead, 'nome' | 'azienda' | 'email' | 'sito'> & { telefono?: string; scheda?: string }
 const parole = (t: string) => t.toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter(Boolean)
 
+const DITTA = /tour|viagg|travel|trip|bus|servi|driver|event|agen|group|s\.?r\.?l|s\.?a\.?s|s\.?p\.?a/i
+
 /** Il campo «azienda» del modulo e' un pezzo del nome della persona. */
 function ePersona(l: Chi): boolean {
   const a = parole(l.azienda)
-  if (a.length !== 1) return false
   const n = parole(l.nome)
+  // nome e cognome ripetuti: «Mario Rossi Rossi» + «Mario Rossi». «Esempio Tour» dentro al nome resta un'azienda
+  if (a.length === 2 && n.length > 2 && a.every((p) => n.includes(p)) && !DITTA.test(l.azienda)) return true
+  if (a.length !== 1) return false
   if (n.length > 1 && n.includes(a[0])) return true
   // nome e cognome divisi nei due campi: «Palma» + «Valentin» con la mail palmavalentin@…
   const mail = (l.email || '').toLowerCase().split('@')[0]
