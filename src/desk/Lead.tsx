@@ -2,7 +2,7 @@
 // gestibile li' da telefono in easy». Il foglio «Lead Touris» resta la fonte (lo usano anche Carlo e Giacomo):
 // qui si vede chi c'e' da sentire, in ordine di tempo, e si chiama o si scrive con un tocco. La scheda cambia
 // stato, data, chi lo segue e la nota, e il foglio si aggiorna e si riordina da solo.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -20,7 +20,7 @@ import { conta } from '../../supabase/functions/desk-avvisi/giornata.ts'
 import { titoli } from './nomi'
 import { condividi, leggiCondivisi, leggiPersone, mettiScheda } from './datiProgetti'
 import { leggiOrdine, ordineLocale, salvaOrdine } from './datiOrdine'
-import { doppioniDi, eDoppione, leggiInfo, leggiScheda, linkGranolaTutti, salvaInfo, sitoDi, testoScheda, type Voce } from './datiInfo'
+import { REFERENTE, doppioniDi, eDoppione, leggiInfo, leggiReferente, leggiScheda, linkGranolaTutti, mailValida, salvaInfo, sitoDi, testoScheda, voceReferente, type Voce } from './datiInfo'
 import { leggiPrenotazioni, prenotazioneDi } from './datiPrenotazioni'
 import {
   CHI, ORIGINI, PERSO, STATI, USCITE, aggiornaLead, chiuso, leggiLead, nuovoLead, perInput, quando, ricordata, whatsapp,
@@ -319,7 +319,9 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
   const sito = sitoDi(l, a)
   const [voci, setVoci] = useState<Voce[]>([])
   const [errore, setErrore] = useState('')
-  const [apri, setApri] = useState(false)
+  const [apri, setApri] = useState<'' | 'info' | 'referente'>('')
+  const [refNome, setRefNome] = useState('')
+  const [refMail, setRefMail] = useState('')
   const [etichetta, setEtichetta] = useState<string>(ETICHETTE[0])
   const [altra, setAltra] = useState('')
   const [valore, setValore] = useState('')
@@ -333,11 +335,33 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
     const nome = etichetta === 'Altro' ? (altra.trim() || 'Info') : etichetta
     if (!valore.trim()) return
     scrivi([...voci, { etichetta: nome, valore: valore.trim() }])
-    setValore(''); setAltra(''); setApri(false)
+    setValore(''); setAltra(''); setApri('')
   }
+  const refOk = mailValida(refMail) || (!refMail.trim() && !!refNome.trim())
+  const aggiungiReferente = () => {
+    if (!refOk) return
+    scrivi([...voci, voceReferente(refNome, refMail)])
+    setRefNome(''); setRefMail(''); setApri('')
+  }
+  const togliVoce = (v: Voce) => (
+    <button type="button" onClick={() => scrivi(voci.filter((x) => x !== v))} aria-label={`Togli ${v.etichetta === REFERENTE ? v.valore : v.etichetta}`}
+            className="-my-1 shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-no-testo hover:bg-no-fondo">Togli</button>
+  )
   const dove = a ? [a.citta, a.dal && `dal ${a.dal}`, a.dipendenti && `${a.dipendenti} dipendenti`].filter(Boolean).join(', ') : ''
   const righe: Array<[string, React.ReactNode]> = [
     ['Referente', l.nome],
+    ...voci.filter((v) => v.etichetta === REFERENTE).map((v): [string, React.ReactNode] => {
+      const x = leggiReferente(v)
+      return [REFERENTE, (
+        <span key={v.valore} className="flex items-start justify-between gap-2">
+          <span className="min-w-0">
+            {x.nome && <span className="block break-words">{x.nome}</span>}
+            {x.email && <a href={`mailto:${x.email}`} className="block break-all text-blu-scuro underline underline-offset-2">{x.email}</a>}
+          </span>
+          {togliVoce(v)}
+        </span>
+      )]
+    }),
     ['Azienda', (a?.trovata && a.ragione) || l.azienda],
     ['Sito', sito && <a key="sito" href={`https://${sito}`} target="_blank" rel="noreferrer" className="font-semibold text-blu-scuro underline underline-offset-2">{sito}</a>],
     ['Dove', dove],
@@ -347,11 +371,10 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
     ...granola.map((g, i): [string, React.ReactNode] => [granola.length > 1 ? `Granola ${i + 1}` : 'Granola', (
       <a key={g} href={g} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-blu-scuro underline underline-offset-2"><Icona nome="file" className="h-4 w-4" />Apri la call</a>
     )]),
-    ...voci.filter((v) => !/granola/i.test(v.valore)).map((v): [string, React.ReactNode] => [v.etichetta, (
+    ...voci.filter((v) => v.etichetta !== REFERENTE && !/granola/i.test(v.valore)).map((v): [string, React.ReactNode] => [v.etichetta, (
       <span key={v.etichetta + v.valore} className="flex items-start justify-between gap-2">
         <span className="select-all break-words">{v.valore}</span>
-        <button type="button" onClick={() => scrivi(voci.filter((x) => x !== v))} aria-label={`Togli ${v.etichetta}`}
-                className="-my-1 shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-no-testo hover:bg-no-fondo">Togli</button>
+        {togliVoce(v)}
       </span>
     )]),
   ]
@@ -372,7 +395,18 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
       {!a && !chiuso(l) && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">La ricerca sull’azienda parte da sola: arriva qui entro pochi minuti.</p>}
       {a && !a.trovata && <p className="border-t border-bordo px-3 py-2 text-[13.5px] text-inchiostro">Azienda non trovata con certezza nei registri pubblici.</p>}
       {errore && <p className="border-t border-bordo px-3 py-2 text-[13.5px] font-semibold text-no-testo">{errore}</p>}
-      {apri ? (
+      {apri === 'referente' && (
+        <form className="space-y-2 border-t border-bordo px-3 py-3" onSubmit={(e) => { e.preventDefault(); aggiungiReferente() }}>
+          <input value={refNome} onChange={(e) => setRefNome(e.target.value)} autoFocus autoComplete="off" autoCapitalize="words" placeholder="Nome e cognome" aria-label="Nome del referente" className={campo} />
+          <input value={refMail} onChange={(e) => setRefMail(e.target.value)} type="text" inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="nome@azienda.it" aria-label="Email del referente" className={campo} />
+          {!!refMail.trim() && !mailValida(refMail) && <p className="text-[13.5px] text-inchiostro">La mail non è ancora completa.</p>}
+          <div className="flex gap-2">
+            <button type="submit" disabled={!refOk} className="min-h-11 flex-1 rounded-[10px] bg-navy px-3 text-[14.5px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva</button>
+            <button type="button" onClick={() => setApri('')} className="min-h-11 rounded-[10px] bg-velo px-4 text-[14.5px] font-semibold text-inchiostro hover:bg-bordo">Annulla</button>
+          </div>
+        </form>
+      )}
+      {apri === 'info' && (
         <div className="space-y-2 border-t border-bordo px-3 py-3">
           <div className="flex flex-wrap gap-1.5">
             {ETICHETTE.map((e) => (
@@ -385,13 +419,18 @@ function SchedaCliente({ l }: { l: LeadPiu }) {
                  placeholder={etichetta === 'Altro numero' ? '+39 …' : etichetta === 'Altra email' ? 'nome@azienda.it' : etichetta === 'Call Granola' ? 'Incolla il link della call' : 'Scrivi qui'} aria-label={etichetta} className={campo} />
           <div className="flex gap-2">
             <button type="button" onClick={aggiungi} disabled={!valore.trim()} className="min-h-11 flex-1 rounded-[10px] bg-navy px-3 text-[14.5px] font-semibold text-white hover:bg-navy-scuro disabled:opacity-50">Salva</button>
-            <button type="button" onClick={() => setApri(false)} className="min-h-11 rounded-[10px] bg-velo px-4 text-[14.5px] font-semibold text-inchiostro hover:bg-bordo">Annulla</button>
+            <button type="button" onClick={() => setApri('')} className="min-h-11 rounded-[10px] bg-velo px-4 text-[14.5px] font-semibold text-inchiostro hover:bg-bordo">Annulla</button>
           </div>
         </div>
-      ) : (
-        <button type="button" onClick={() => setApri(true)} className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t border-bordo text-[14px] font-semibold text-blu-scuro hover:bg-velo">
-          <Icona nome="piu" className="h-4 w-4" />Aggiungi info
-        </button>
+      )}
+      {!apri && (
+        <div className="grid grid-cols-2 divide-x divide-bordo border-t border-bordo">
+          {([['referente', 'Altro referente'], ['info', 'Aggiungi info']] as const).map(([k, nome]) => (
+            <button key={k} type="button" onClick={() => setApri(k)} className="flex min-h-11 items-center justify-center gap-1.5 text-[14px] font-semibold text-blu-scuro hover:bg-velo">
+              <Icona nome="piu" className="h-4 w-4" />{nome}
+            </button>
+          ))}
+        </div>
       )}
     </section>
   )
@@ -450,11 +489,51 @@ function DalSito({ l }: { l: LeadPiu }) {
   )
 }
 
-function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; volte: number; senzaRisposta: () => void; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
-  const [nota, setNota] = useState(l.note)
+// 23/12, Dre: «la parte delle note piu' in alto, sul telefono devo andare giu'; una cosa che possa aprire e scrivere veloce».
+// Sta subito sotto il nome. Ferma e' bassa (una nota lunga non spinge giu' il resto), toccandola si allarga e resta
+// aperta: se si richiudesse, il tasto che Dre sta per toccare gli scapperebbe da sotto il dito.
+function NotaVeloce({ nota, salva, daSalvare }: { nota: string; salva: (v: string) => void; daSalvare: React.RefObject<string | null> }) {
+  const [bozza, setBozza] = useState<string | null>(null)
+  const [aperta, setAperta] = useState(false)
   const t = useRef(0)
-  const scriviNota = (v: string) => { setNota(v); window.clearTimeout(t.current); t.current = window.setTimeout(() => salva({ note: v }), 900) }
-  const esci = () => { window.clearTimeout(t.current); if (nota !== l.note) salva({ note: nota }); chiudi() }
+  const prima = useRef(nota) // la nota del foglio prima dell'ultimo salvataggio
+  const area = useRef<HTMLTextAreaElement>(null)
+  const testo = bozza ?? nota
+  const metti = (v: string | null) => { daSalvare.current = v; setBozza(v) }
+  const ora = () => { window.clearTimeout(t.current); const v = daSalvare.current; if (v === null) return; daSalvare.current = null; if (v !== nota) { prima.current = nota; salva(v) } }
+  const scrivi = (v: string) => { metti(v); window.clearTimeout(t.current); t.current = window.setTimeout(ora, 900) }
+  // la nota del foglio e' cambiata. Se e' tornata quella di prima il salvataggio non e' riuscito: il testo resta qui e si
+  // riprova appena si tocca altro o si chiude. Se e' un'altra l'ha scritta qualcuno («Ha annullato la call»): si mostra quella
+  useEffect(() => {
+    if (bozza === null || daSalvare.current !== null || nota === bozza) return
+    if (nota === prima.current) daSalvare.current = bozza
+    else setBozza(null)
+  }, [nota, bozza, daSalvare])
+  // il telefono che va in tasca o cambia app non fa perdere l'ultima frase
+  useEffect(() => {
+    const via = () => { if (document.visibilityState === 'hidden') ora() }
+    document.addEventListener('visibilitychange', via)
+    return () => document.removeEventListener('visibilitychange', via)
+  })
+  useLayoutEffect(() => {
+    const a = area.current
+    if (!a) return
+    a.style.height = 'auto'
+    a.style.height = `${Math.min(Math.max(a.scrollHeight + 2, aperta ? 132 : 50), aperta ? Math.max(window.innerHeight * 0.4, 132) : 102)}px`
+  }, [testo, aperta])
+  return (
+    <section aria-label="Nota" className="mb-4">
+      <textarea ref={area} value={testo} onChange={(e) => scrivi(e.target.value)} onFocus={() => setAperta(true)} onBlur={ora} rows={1} aria-label="Nota"
+                placeholder="Scrivi una nota, si salva da sola"
+                className="block w-full resize-none rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-3 text-[16px] leading-relaxed text-inchiostro placeholder:text-tenue focus:border-giallo-segno focus:outline-none" />
+    </section>
+  )
+}
+
+function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altri, apri }: { l: LeadPiu; volte: number; senzaRisposta: () => void; salva: (c: Campi) => void; chiudi: () => void; cal: boolean; ricaricaCal: () => void; altri: LeadPiu[]; apri: (id: string) => void }) {
+  // quello che Dre sta scrivendo e non e' ancora salvato: null = si mostra la nota del foglio
+  const daSalvare = useRef<string | null>(null)
+  const esci = () => { if (daSalvare.current !== null) salva({ note: daSalvare.current }); chiudi() }
   const call = inCall(l)
   // sempre in vista, anche con una call in calendario (Dre, 22/12): e' il suo promemoria, la call e' un'altra cosa
   const segnata = call && l.call ? l.richiamo ?? '' : l.data
@@ -473,6 +552,7 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
   const tasto = 'flex h-[58px] flex-col items-center justify-center gap-1 rounded-xl text-[13px] font-semibold transition-colors duration-150'
   return (
     <Foglio titolo={nomi.grande} sotto={sotto} chiudi={esci}>
+      <NotaVeloce nota={l.note} salva={(note) => salva({ note })} daSalvare={daSalvare} />
       <Doppioni l={l} altri={altri} togli={(c) => { salva(c); chiudi() }} apri={apri} />
       <SchedaCliente l={l} />
       <DalSito l={l} />
@@ -564,12 +644,6 @@ function Scheda({ l, volte, senzaRisposta, salva, chiudi, cal, ricaricaCal, altr
 
       <Sezione titolo="Chi lo segue">
         <Segmenti valori={CHI} scelto={l.chi} cambia={(c) => salva({ chi: c === l.chi ? '' : c })} />
-      </Sezione>
-
-      <Sezione titolo="Nota">
-        <textarea value={nota} onChange={(e) => scriviNota(e.target.value)} rows={3} aria-label="Nota"
-                  placeholder="Si salva da sola"
-                  className="w-full resize-y rounded-[10px] border border-giallo-bordo bg-giallo-fondo px-3 py-2.5 text-[16px] leading-relaxed text-inchiostro placeholder:text-spento focus:border-giallo-segno focus:outline-none" />
       </Sezione>
 
       {l.domande && (

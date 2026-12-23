@@ -5,6 +5,17 @@ import type { Lead } from './datiLead'
 
 export interface Voce { etichetta: string; valore: string }
 
+// ---------- gli altri referenti (23/12, Dre: «la possibilita' di mettere altri referenti, quindi la mail») ----------
+// Stanno tra le info del lead come una riga «Nome, mail», cosi' arrivano anche nel progetto condiviso senza altro codice.
+export const REFERENTE = 'Altro referente'
+export const mailValida = (t: string) => /^[^\s@,<>()]+@[^\s@,<>()]+\.[^\s@,<>().]{2,}$/.test(t.trim())
+export const voceReferente = (nome: string, email: string): Voce => ({ etichetta: REFERENTE, valore: [nome.replace(/\s+/g, ' ').trim(), email.trim().toLowerCase()].filter(Boolean).join(', ') })
+export function leggiReferente(v: Voce): { nome: string; email: string } {
+  const i = v.valore.lastIndexOf(', ')
+  const coda = v.valore.slice(i + 1).trim()
+  return mailValida(coda) ? { nome: i < 0 ? '' : v.valore.slice(0, i), email: coda } : { nome: v.valore, email: '' }
+}
+
 const DEMO = 'desk-lead-info-demo'
 const leggiDemo = (): Record<string, Voce[]> => { try { return JSON.parse(localStorage.getItem(DEMO) || '{}') } catch { return {} } }
 
